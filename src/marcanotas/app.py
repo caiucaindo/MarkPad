@@ -86,43 +86,67 @@ class MainWindow(QMainWindow):
         self.pending_marks: list[str] = []
 
         self.setWindowTitle("MarcaNotas")
-        self.resize(980, 680)
+        self.resize(1120, 760)
         self.setStyleSheet(STYLE)
 
         self.editor = MarkdownEditor()
+        self.editor.setObjectName("markdownEditor")
         self.editor.setAcceptRichText(False)
         self.editor.setFont(QFont("Cascadia Mono", 11))
         self.editor.textChanged.connect(self.refresh_preview)
 
         self.preview = QTextBrowser()
+        self.preview.setObjectName("markdownPreview")
         self.preview.setOpenExternalLinks(True)
 
         self.focus_editor = QTextEdit()
+        self.focus_editor.setObjectName("focusEditor")
         self.focus_editor.setAcceptRichText(True)
         self.focus_editor.setFont(QFont("Segoe UI", 12))
         self.focus_editor.textChanged.connect(self.sync_focus_to_editor)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setObjectName("workspaceSplitter")
         self.splitter.addWidget(self.editor)
         self.splitter.addWidget(self.preview)
-        self.splitter.setSizes([480, 500])
+        self.splitter.setSizes([540, 560])
 
         self.title_label = QLabel("MarcaNotas")
         self.title_label.setObjectName("titleLabel")
+        self.subtitle_label = QLabel("Markdown limpo, preview ao vivo e foco sem distrações")
+        self.subtitle_label.setObjectName("subtitleLabel")
         self.mode_label = QLabel()
         self.mode_label.setObjectName("modeLabel")
+        self.path_label = QLabel("Sem arquivo aberto")
+        self.path_label.setObjectName("pathLabel")
 
         shell = QWidget()
+        shell.setObjectName("appShell")
         layout = QVBoxLayout(shell)
-        layout.setContentsMargins(8, 6, 8, 8)
-        layout.setSpacing(5)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(12)
 
+        header_widget = QWidget()
+        header_widget.setObjectName("appHeader")
         header = QHBoxLayout()
+        header.setContentsMargins(18, 14, 18, 14)
         header.setSpacing(18)
-        header.addWidget(self.title_label)
-        header.addWidget(self.mode_label)
+
+        title_stack = QVBoxLayout()
+        title_stack.setContentsMargins(0, 0, 0, 0)
+        title_stack.setSpacing(2)
+        title_stack.addWidget(self.title_label)
+        title_stack.addWidget(self.subtitle_label)
+        header.addLayout(title_stack)
         header.addStretch()
-        layout.addLayout(header)
+        meta_stack = QVBoxLayout()
+        meta_stack.setContentsMargins(0, 0, 0, 0)
+        meta_stack.setSpacing(6)
+        meta_stack.addWidget(self.mode_label, alignment=Qt.AlignmentFlag.AlignRight)
+        meta_stack.addWidget(self.path_label, alignment=Qt.AlignmentFlag.AlignRight)
+        header.addLayout(meta_stack)
+        header_widget.setLayout(header)
+        layout.addWidget(header_widget)
 
         layout.addWidget(self.create_actions_toolbar())
         layout.addWidget(self.create_markdown_toolbar())
@@ -135,15 +159,19 @@ class MainWindow(QMainWindow):
 
     def create_actions_toolbar(self) -> QToolBar:
         toolbar = QToolBar("Arquivo")
+        toolbar.setObjectName("actionsToolbar")
         toolbar.setMovable(False)
+        toolbar.setFloatable(False)
 
         open_action = QAction("Abrir", self)
         open_action.setShortcut(QKeySequence.StandardKey.Open)
+        open_action.setToolTip("Abrir nota Markdown ou texto (Ctrl+O)")
         open_action.triggered.connect(self.open_file)
         toolbar.addAction(open_action)
 
         self.save_action = QAction("Salvar", self)
         self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.setToolTip("Salvar nota atual (Ctrl+S)")
         self.save_action.triggered.connect(self.save_file)
 
         save_as_action = QAction("Salvar como", self)
@@ -161,6 +189,7 @@ class MainWindow(QMainWindow):
         save_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         save_button.setToolTip("Salvar. Passe o mouse para Salvar como (Ctrl+Shift+S).")
         toolbar.addWidget(save_button)
+        toolbar.addSeparator()
 
         mode_action = QAction("Modo", self)
         mode_action.setShortcut("Ctrl+Tab")
@@ -172,12 +201,17 @@ class MainWindow(QMainWindow):
 
     def create_markdown_toolbar(self) -> QToolBar:
         toolbar = QToolBar("Markdown")
+        toolbar.setObjectName("markdownToolbar")
         toolbar.setMovable(False)
+        toolbar.setFloatable(False)
 
         self.heading_box = QComboBox()
+        self.heading_box.setObjectName("headingBox")
         self.heading_box.addItems(["Texto", "H1", "H2", "H3", "H4", "H5", "H6", "H7"])
+        self.heading_box.setToolTip("Aplicar nível de título")
         self.heading_box.activated.connect(self.apply_heading)
         toolbar.addWidget(self.heading_box)
+        toolbar.addSeparator()
 
         self.bold_action = QAction("Negrito", self)
         self.bold_action.setShortcut(QKeySequence.StandardKey.Bold)
@@ -255,7 +289,8 @@ class MainWindow(QMainWindow):
         self.preview.setVisible(self.mode == ViewMode.SPLIT)
         self.focus_editor.setVisible(self.mode == ViewMode.FOCUS)
         labels = {ViewMode.SPLIT: "Dividido", ViewMode.EDITOR: "Editor", ViewMode.FOCUS: "Leitura editável"}
-        self.mode_label.setText(f"- {labels[self.mode]}")
+        self.mode_label.setText(f"Modo: {labels[self.mode]}")
+        self.update_header_metadata()
 
     def open_file(self) -> None:
         name, _ = QFileDialog.getOpenFileName(
@@ -301,6 +336,15 @@ class MainWindow(QMainWindow):
     def update_window_title(self) -> None:
         if self.current_file:
             self.setWindowTitle(f"MarcaNotas - {self.current_file.name}")
+        else:
+            self.setWindowTitle("MarcaNotas")
+        self.update_header_metadata()
+
+    def update_header_metadata(self) -> None:
+        if self.current_file:
+            self.path_label.setText(str(self.current_file))
+            return
+        self.path_label.setText("Rascunho local • salve como .md")
 
     def toggle_inline(self, marker: str, action: QAction) -> None:
         if self.mode == ViewMode.FOCUS:
@@ -421,17 +465,138 @@ class MainWindow(QMainWindow):
 
 
 STYLE = """
-QMainWindow, QWidget { background: #fff2a8; color: #222; font-family: 'Segoe UI'; }
-QToolBar { background: #ffe66d; border: 0; spacing: 6px; padding: 3px; }
-QToolButton { background: rgba(255,255,255,.58); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 5px 9px; }
-QToolButton:hover { background: rgba(255,255,255,.82); border-color: rgba(0,0,0,.28); }
-QToolButton:checked { background: #ffd43b; border-color: rgba(0,0,0,.38); }
-QTextEdit, QTextBrowser { background: #fff7bf; border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 8px; }
-QTextEdit { selection-background-color: #ffd43b; }
-QComboBox { background: rgba(255,255,255,.58); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 4px 8px; }
-QSplitter::handle { background: rgba(0,0,0,.12); width: 2px; }
-QLabel#titleLabel { font-size: 18px; font-weight: 700; }
-QLabel#modeLabel { font-size: 14px; color: #5c521d; padding-top: 3px; }
+QMainWindow, QWidget#appShell {
+    background: #eef3f8;
+    color: #172033;
+    font-family: 'Segoe UI';
+}
+QWidget#appHeader {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0f172a, stop:.55 #164e63, stop:1 #0d9488);
+    border: 1px solid rgba(255,255,255,.18);
+    border-radius: 22px;
+}
+QLabel#titleLabel {
+    color: #ffffff;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+}
+QLabel#subtitleLabel {
+    color: rgba(255,255,255,.78);
+    font-size: 13px;
+}
+QLabel#modeLabel {
+    color: #ecfeff;
+    background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 13px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 700;
+}
+QLabel#pathLabel {
+    color: rgba(255,255,255,.72);
+    font-size: 12px;
+}
+QToolBar {
+    background: rgba(255,255,255,.78);
+    border: 1px solid #dbe4ef;
+    border-radius: 16px;
+    spacing: 7px;
+    padding: 8px;
+}
+QToolBar::separator {
+    background: #d7e1ec;
+    width: 1px;
+    margin: 5px 7px;
+}
+QToolButton {
+    background: #ffffff;
+    color: #1e293b;
+    border: 1px solid #d6e0eb;
+    border-radius: 11px;
+    padding: 7px 11px;
+    font-weight: 600;
+}
+QToolButton:hover {
+    background: #f0fdfa;
+    border-color: #5eead4;
+    color: #0f766e;
+}
+QToolButton:pressed {
+    background: #ccfbf1;
+}
+QToolButton:checked {
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #ffffff;
+}
+QToolButton::menu-indicator {
+    image: none;
+    width: 0;
+}
+QComboBox {
+    background: #ffffff;
+    color: #172033;
+    border: 1px solid #d6e0eb;
+    border-radius: 11px;
+    padding: 7px 30px 7px 11px;
+    font-weight: 700;
+    min-width: 92px;
+}
+QComboBox:hover {
+    border-color: #38bdf8;
+}
+QComboBox::drop-down {
+    border: 0;
+    width: 24px;
+}
+QComboBox QAbstractItemView {
+    background: #ffffff;
+    border: 1px solid #d6e0eb;
+    border-radius: 10px;
+    selection-background-color: #ccfbf1;
+    selection-color: #0f766e;
+    padding: 5px;
+}
+QTextEdit, QTextBrowser {
+    background: #f8fafc;
+    color: #172033;
+    border: 1px solid #d7e1ec;
+    border-radius: 20px;
+    padding: 16px;
+}
+QTextEdit:focus {
+    border: 1px solid #14b8a6;
+    background: #ffffff;
+}
+QTextEdit {
+    selection-background-color: #99f6e4;
+    selection-color: #0f172a;
+}
+QTextBrowser#markdownPreview {
+    background: #ffffff;
+}
+QSplitter::handle {
+    background: #cbd7e5;
+    width: 6px;
+    margin: 20px 4px;
+    border-radius: 3px;
+}
+QMenu {
+    background: #ffffff;
+    border: 1px solid #d6e0eb;
+    border-radius: 12px;
+    padding: 6px;
+}
+QMenu::item {
+    padding: 7px 18px;
+    border-radius: 8px;
+}
+QMenu::item:selected {
+    background: #ccfbf1;
+    color: #0f766e;
+}
 """
 
 
