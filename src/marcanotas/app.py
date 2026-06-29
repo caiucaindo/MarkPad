@@ -3,35 +3,37 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, QTimer, Qt
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import (
     QAction,
     QColor,
     QFont,
     QIcon,
     QKeySequence,
+    QPageSize,
     QPainter,
     QPainterPath,
+    QPdfWriter,
     QPen,
     QPixmap,
     QTextBlockFormat,
     QTextCharFormat,
+    QTextDocument,
 )
 from PySide6.QtWidgets import (
     QApplication,
-    QComboBox,
     QFileDialog,
+    QFrame,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPushButton,
+    QHBoxLayout,
     QSplitter,
-    QStyle,
-    QStyleOptionComboBox,
     QTextBrowser,
     QTextEdit,
     QToolBar,
     QToolButton,
-    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -45,60 +47,81 @@ MARKDOWN_SUFFIXES = {".md", ".markdown"}
 
 def line_icon(kind: str, color: str = "#d0d0d0") -> QIcon:
     """Ícones vetoriais leves para manter o acabamento visual sem assets externos."""
-    pixmap = QPixmap(22, 22)
+    pixmap = QPixmap(32, 32)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor(color), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    pen = QPen(QColor(color), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     painter.setPen(pen)
     painter.setBrush(Qt.BrushStyle.NoBrush)
 
     if kind == "open":
         painter.drawPath(_folder_path())
-        painter.drawLine(QPointF(7, 12), QPointF(15, 12))
+        painter.drawLine(QPointF(10, 17), QPointF(22, 17))
     elif kind == "save":
-        painter.drawRoundedRect(QRectF(5, 4, 12, 14), 3, 3)
-        painter.drawLine(QPointF(8, 4), QPointF(14, 4))
-        painter.drawLine(QPointF(8, 14), QPointF(14, 14))
-        painter.drawLine(QPointF(8, 17), QPointF(14, 17))
+        painter.drawRoundedRect(QRectF(8, 6, 16, 20), 4, 4)
+        painter.drawLine(QPointF(11, 6), QPointF(21, 6))
+        painter.drawLine(QPointF(12, 20), QPointF(20, 20))
+        painter.drawLine(QPointF(12, 24), QPointF(20, 24))
+    elif kind == "save_as":
+        painter.drawRoundedRect(QRectF(7, 6, 15, 20), 4, 4)
+        painter.drawLine(QPointF(10, 20), QPointF(18, 20))
+        painter.drawLine(QPointF(19, 13), QPointF(26, 13))
+        painter.drawLine(QPointF(23, 9), QPointF(26, 13))
+        painter.drawLine(QPointF(23, 17), QPointF(26, 13))
     elif kind == "split":
-        painter.drawRoundedRect(QRectF(4, 5, 14, 12), 3, 3)
-        painter.drawLine(QPointF(11, 6), QPointF(11, 16))
+        painter.drawRoundedRect(QRectF(7, 8, 18, 16), 4, 4)
+        painter.drawLine(QPointF(16, 9), QPointF(16, 23))
     elif kind == "editor":
-        painter.drawRoundedRect(QRectF(5, 4, 12, 14), 3, 3)
-        painter.drawLine(QPointF(8, 9), QPointF(14, 9))
-        painter.drawLine(QPointF(8, 12), QPointF(13, 12))
+        painter.drawRoundedRect(QRectF(8, 6, 16, 20), 4, 4)
+        painter.drawLine(QPointF(11, 13), QPointF(21, 13))
+        painter.drawLine(QPointF(11, 17), QPointF(19, 17))
     elif kind == "focus":
-        painter.drawEllipse(QRectF(5, 5, 12, 12))
-        painter.drawEllipse(QRectF(9, 9, 4, 4))
+        painter.drawEllipse(QRectF(8, 8, 16, 16))
+        painter.drawEllipse(QRectF(13, 13, 6, 6))
     elif kind == "list":
         painter.setBrush(QColor(color))
         painter.setPen(Qt.PenStyle.NoPen)
-        for y in (6.5, 11, 15.5):
-            painter.drawEllipse(QPointF(5.5, y), 1.45, 1.45)
+        for y in (9.5, 16, 22.5):
+            painter.drawEllipse(QPointF(8, y), 1.8, 1.8)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(color), 1.45, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for y in (6.5, 11, 15.5):
-            painter.drawLine(QPointF(9.5, y), QPointF(17, y))
+        painter.setPen(QPen(QColor(color), 1.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for y in (9.5, 16, 22.5):
+            painter.drawLine(QPointF(14, y), QPointF(25, y))
     elif kind == "codeblock":
-        painter.setPen(QPen(QColor(color), 1.75, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawLine(QPointF(8, 6.5), QPointF(4.8, 11))
-        painter.drawLine(QPointF(4.8, 11), QPointF(8, 15.5))
-        painter.drawLine(QPointF(14, 6.5), QPointF(17.2, 11))
-        painter.drawLine(QPointF(17.2, 11), QPointF(14, 15.5))
-        painter.drawLine(QPointF(12.5, 6), QPointF(9.5, 16))
+        painter.setPen(QColor(color))
+        painter.setFont(QFont("Roboto", 11, QFont.Weight.Bold))
+        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "</>")
+    elif kind == "bold":
+        painter.setPen(QColor(color))
+        painter.setFont(QFont("Roboto", 13, QFont.Weight.Black))
+        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "B")
+    elif kind == "italic":
+        painter.setPen(QColor(color))
+        font = QFont("Roboto", 14, QFont.Weight.Bold)
+        font.setItalic(True)
+        painter.setFont(font)
+        painter.drawText(QRectF(0, 4, 32, 24), Qt.AlignmentFlag.AlignCenter, "i")
+    elif kind == "inline":
+        painter.setPen(QColor(color))
+        painter.setFont(QFont("Roboto", 13, QFont.Weight.Bold))
+        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "‹›")
+    elif kind == "quote":
+        painter.setPen(QColor(color))
+        painter.setFont(QFont("Roboto", 15, QFont.Weight.Bold))
+        painter.drawText(QRectF(0, 3, 32, 25), Qt.AlignmentFlag.AlignCenter, ">")
     painter.end()
     return QIcon(pixmap)
 
 
 def _folder_path() -> QPainterPath:
     path = QPainterPath()
-    path.moveTo(4, 8)
-    path.lineTo(9, 8)
-    path.lineTo(11, 10)
-    path.lineTo(18, 10)
-    path.lineTo(16, 17)
-    path.lineTo(4, 17)
+    path.moveTo(6, 11)
+    path.lineTo(13, 11)
+    path.lineTo(16, 14)
+    path.lineTo(26, 14)
+    path.lineTo(23, 25)
+    path.lineTo(6, 25)
     path.closeSubpath()
     return path
 
@@ -164,26 +187,105 @@ class ZoomTextBrowser(QTextBrowser):
         super().wheelEvent(event)
 
 
-class CenteredComboBox(QComboBox):
-    def paintEvent(self, event) -> None:  # type: ignore[override]
-        painter = QStylePainter(self)
-        option = QStyleOptionComboBox()
-        self.initStyleOption(option)
-        text = option.currentText
-        option.currentText = ""
-        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
-        painter.drawText(self.rect().adjusted(0, 0, 0, -1), Qt.AlignmentFlag.AlignCenter, text)
+class SaveAsButton(QToolButton):
+    def __init__(self, parent: QWidget, default_callback, popup_callback) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(parent)
+        self.default_callback = default_callback
+        self.popup_callback = popup_callback
 
-
-class HoverMenuButton(QToolButton):
     def enterEvent(self, event) -> None:  # type: ignore[override]
         super().enterEvent(event)
-        if self.menu() is not None:
-            QTimer.singleShot(450, self.show_menu_if_hovered)
+        QTimer.singleShot(420, self.show_popup_if_hovered)
 
-    def show_menu_if_hovered(self) -> None:
-        if self.underMouse() and self.menu() is not None:
-            self.showMenu()
+    def mousePressEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.RightButton:
+            self.default_callback()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def show_popup_if_hovered(self) -> None:
+        if self.underMouse():
+            self.popup_callback(self)
+
+    def set_popup_active(self, active: bool) -> None:
+        self.setProperty("popupActive", active)
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+
+class SaveAsFormatPopup(QFrame):
+    def __init__(self, parent: QWidget, callback) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        self.callback = callback
+        self.anchor_button: SaveAsButton | None = None
+        self.buttons: list[QPushButton] = []
+        self.animation = QPropertyAnimation(self, b"geometry", self)
+        self.animation.setDuration(130)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.setObjectName("saveAsPopup")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setFixedWidth(202)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(2)
+        widths = {"md": 43, "pdf": 43, "html": 55, "txt": 43}
+        for fmt in ("md", "pdf", "html", "txt"):
+            button = QPushButton(fmt.upper())
+            button.setObjectName("saveAsFormatButton")
+            button.setFixedSize(widths[fmt], 28)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.clicked.connect(lambda checked=False, fmt=fmt: self.choose(fmt))
+            layout.addWidget(button)
+            self.buttons.append(button)
+
+    def set_formats(self, formats: list[tuple[str, str]]) -> None:
+        for button, (fmt, label) in zip(self.buttons, formats, strict=True):
+            button.setText(label)
+            button.setProperty("format", fmt)
+
+    def choose(self, fmt: str) -> None:
+        sender = self.sender()
+        if isinstance(sender, QPushButton):
+            fmt = sender.property("format") or fmt
+        self.hide()
+        self.callback(str(fmt))
+
+    def show_below(self, button: QToolButton) -> None:
+        if isinstance(self.anchor_button, SaveAsButton):
+            self.anchor_button.set_popup_active(False)
+        self.anchor_button = button if isinstance(button, SaveAsButton) else None
+        if self.anchor_button is not None:
+            self.anchor_button.set_popup_active(True)
+        width = self.sizeHint().width()
+        height = self.sizeHint().height()
+        center = button.mapToGlobal(QPoint(button.width() // 2, button.height()))
+        x = center.x() - width // 2
+        start = QRect(x, center.y() + 2, width, height)
+        end = QRect(x, center.y() + 6, width, height)
+        self.setGeometry(start)
+        self.show()
+        self.raise_()
+        self.animation.stop()
+        self.animation.setStartValue(start)
+        self.animation.setEndValue(end)
+        self.animation.start()
+
+    def paintEvent(self, event) -> None:  # type: ignore[override]
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(0, 0, -1, -1)
+        painter.setBrush(QColor("#252525"))
+        painter.setPen(QPen(QColor("#3a3a3a"), 1))
+        painter.drawRoundedRect(rect, 8, 8)
+
+    def hideEvent(self, event) -> None:  # type: ignore[override]
+        if self.anchor_button is not None:
+            self.anchor_button.set_popup_active(False)
+            self.anchor_button = None
+        super().hideEvent(event)
 
 
 class MainWindow(QMainWindow):
@@ -193,6 +295,7 @@ class MainWindow(QMainWindow):
         self.mode = ViewMode.SPLIT
         self._syncing = False
         self.pending_marks: list[str] = []
+        self.save_as_popup = SaveAsFormatPopup(self, self.save_file_as_format)
 
         self.setWindowTitle("MarcaNotas")
         self.resize(980, 680)
@@ -258,25 +361,28 @@ class MainWindow(QMainWindow):
         self.save_action.setToolTip(self.action_tip("Salvar", "Ctrl+S"))
         self.save_action.triggered.connect(self.save_file)
 
-        save_as_action = QAction("Salvar como", self)
-        save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
-        save_as_action.setToolTip(self.action_tip("Salvar como", "Ctrl+Shift+S"))
-        save_as_action.triggered.connect(self.save_file_as)
-        self.addAction(save_as_action)
+        self.save_as_action = QAction("Salvar como", self)
+        self.save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        self.save_as_action.setToolTip(self.action_tip("Salvar como", "Ctrl+Shift+S"))
+        self.save_as_action.triggered.connect(self.save_file_as)
+        self.addAction(self.save_as_action)
 
-        save_menu = QMenu(self)
-        save_menu.setToolTipsVisible(True)
-        save_menu.addAction(save_as_action)
-
-        save_button = HoverMenuButton()
+        save_button = QToolButton()
         save_button.setText("Salvar")
         save_button.setDefaultAction(self.save_action)
-        save_button.setMenu(save_menu)
-        save_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
         save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         save_button.setToolTip(self.action_tip("Salvar", "Ctrl+S"))
         save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toolbar.addWidget(save_button)
+
+        save_as_button = SaveAsButton(self, self.save_file_as, self.show_save_as_popup)
+        save_as_button.setText("Salvar como")
+        save_as_button.setIcon(line_icon("save_as"))
+        save_as_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        save_as_button.setToolTip(self.action_tip("Salvar como", "Ctrl+Shift+S"))
+        save_as_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        save_as_button.clicked.connect(self.save_file_as)
+        toolbar.addWidget(save_as_button)
         toolbar.addSeparator()
 
         self.mode_action = QAction("Modo", self)
@@ -296,16 +402,25 @@ class MainWindow(QMainWindow):
         toolbar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
-        self.heading_box = CenteredComboBox()
-        self.heading_box.setObjectName("headingBox")
-        self.heading_box.addItems(["Padrão", "H1", "H2", "H3", "H4", "H5", "H6"])
+        self.heading_box = QToolButton()
+        self.heading_box.setObjectName("headingButton")
+        self.heading_box.setText("Padrão")
         self.heading_box.setFixedSize(64, 26)
+        self.heading_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.heading_box.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.heading_box.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.heading_box.setToolTip(self.action_tip("Nível de título"))
-        self.heading_box.activated.connect(self.apply_heading)
+        heading_menu = QMenu(self)
+        for index, label in enumerate(["Padrão", "H1", "H2", "H3", "H4", "H5", "H6"]):
+            action = QAction(label, self)
+            action.triggered.connect(lambda checked=False, index=index, label=label: self.select_heading(index, label))
+            heading_menu.addAction(action)
+        self.heading_box.setMenu(heading_menu)
         toolbar.addWidget(self.heading_box)
         toolbar.addSeparator()
 
-        self.bold_action = QAction("𝐁", self)
+        self.bold_action = QAction("", self)
+        self.bold_action.setIcon(line_icon("bold", "#eeeeee"))
         self.bold_action.setShortcut(QKeySequence.StandardKey.Bold)
         self.bold_action.setCheckable(True)
         self.bold_action.setToolTip(self.action_tip("Negrito", "Ctrl+B"))
@@ -313,7 +428,8 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.bold_action)
         self.fit_markdown_button(toolbar, self.bold_action)
 
-        self.italic_action = QAction("𝑖", self)
+        self.italic_action = QAction("", self)
+        self.italic_action.setIcon(line_icon("italic", "#eeeeee"))
         self.italic_action.setShortcut(QKeySequence.StandardKey.Italic)
         self.italic_action.setCheckable(True)
         self.italic_action.setToolTip(self.action_tip("Itálico", "Ctrl+I"))
@@ -321,14 +437,16 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.italic_action)
         self.fit_markdown_button(toolbar, self.italic_action)
 
-        self.code_action = QAction("‹›", self)
+        self.code_action = QAction("", self)
+        self.code_action.setIcon(line_icon("inline", "#eeeeee"))
         self.code_action.setCheckable(True)
         self.code_action.setToolTip(self.action_tip("Inline"))
         self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
         toolbar.addAction(self.code_action)
         self.fit_markdown_button(toolbar, self.code_action)
 
-        quote = QAction(">", self)
+        quote = QAction("", self)
+        quote.setIcon(line_icon("quote", "#eeeeee"))
         quote.setToolTip(self.action_tip("Citação"))
         quote.triggered.connect(lambda checked=False: self.toggle_line_prefix("> "))
         toolbar.addAction(quote)
@@ -358,7 +476,12 @@ class MainWindow(QMainWindow):
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             if not action.icon().isNull():
                 button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-                button.setIconSize(QSize(18, 18))
+                button.setIconSize(QSize(30, 30))
+                button.setObjectName("markdownIconButton")
+
+    def select_heading(self, index: int, label: str) -> None:
+        self.heading_box.setText(label)
+        self.apply_heading(index)
 
     @staticmethod
     def action_tip(label: str, shortcut: str | None = None) -> str:
@@ -447,11 +570,102 @@ class MainWindow(QMainWindow):
         self.write_current_file(save_path_for_markdown(self.current_file))
 
     def save_file_as(self) -> None:
-        start = str(save_path_for_markdown(self.current_file)) if self.current_file else "nota.md"
-        name, _ = QFileDialog.getSaveFileName(self, "Salvar Markdown como", start, "Markdown (*.md);;Todos (*.*)")
+        self.save_file_as_format("md")
+
+    def show_save_as_popup(self, button: QToolButton) -> None:
+        self.save_as_popup.set_formats(self.save_as_formats())
+        self.save_as_popup.show_below(button)
+
+    def save_as_formats(self) -> list[tuple[str, str]]:
+        return [("md", "MD"), ("pdf", "PDF"), ("html", "HTML"), ("txt", "TXT")]
+
+    def save_file_as_format(self, fmt: str) -> None:
+        path = self.default_export_path(fmt)
+        filters = self.save_dialog_filters(fmt)
+        selected_filter = self.save_filter_for(fmt)
+        name, selected_filter = QFileDialog.getSaveFileName(
+            self,
+            f"Salvar como {fmt.upper()}",
+            str(path),
+            filters,
+            selected_filter,
+        )
         if not name:
             return
-        self.write_current_file(save_path_for_markdown(Path(name)))
+
+        target = Path(name)
+        fmt = self.format_from_path_or_filter(target, selected_filter, fmt)
+        if fmt == "md":
+            self.write_current_file(save_path_for_markdown(target))
+        else:
+            if target.suffix.lower() != f".{fmt}":
+                target = target.with_suffix(f".{fmt}")
+            self.write_export(target, fmt)
+
+    @staticmethod
+    def save_filter_for(fmt: str) -> str:
+        return {
+            "md": "Markdown (*.md)",
+            "pdf": "PDF (*.pdf)",
+            "html": "HTML (*.html)",
+            "txt": "Texto (*.txt)",
+        }[fmt]
+
+    @staticmethod
+    def save_dialog_filters(default_fmt: str) -> str:
+        filters = [
+            MainWindow.save_filter_for("md"),
+            MainWindow.save_filter_for("pdf"),
+            MainWindow.save_filter_for("html"),
+            MainWindow.save_filter_for("txt"),
+            "Todos (*.*)",
+        ]
+        default_filter = MainWindow.save_filter_for(default_fmt)
+        filters.remove(default_filter)
+        return ";;".join([default_filter, *filters])
+
+    @staticmethod
+    def format_from_path_or_filter(path: Path, selected_filter: str, default_fmt: str) -> str:
+        suffix_formats = {
+            ".md": "md",
+            ".markdown": "md",
+            ".pdf": "pdf",
+            ".html": "html",
+            ".htm": "html",
+            ".txt": "txt",
+        }
+        suffix = path.suffix.lower()
+        if suffix in suffix_formats:
+            return suffix_formats[suffix]
+        if "PDF" in selected_filter:
+            return "pdf"
+        if "HTML" in selected_filter:
+            return "html"
+        if "Texto" in selected_filter:
+            return "txt"
+        if "Markdown" in selected_filter:
+            return "md"
+        return default_fmt
+
+    def default_export_path(self, fmt: str) -> Path:
+        if self.current_file:
+            return self.current_file.with_suffix(f".{fmt}")
+        return Path(f"nota.{fmt}")
+
+    def write_export(self, path: Path, fmt: str) -> None:
+        if fmt == "pdf":
+            self.write_pdf_export(path)
+        elif fmt == "html":
+            path.write_text(render_markdown(self.editor.toPlainText()), encoding="utf-8")
+        else:
+            path.write_text(self.editor.toPlainText(), encoding="utf-8")
+
+    def write_pdf_export(self, path: Path) -> None:
+        writer = QPdfWriter(str(path))
+        writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+        document = QTextDocument()
+        document.setHtml(render_markdown(self.editor.toPlainText()))
+        document.print_(writer)
 
     def write_current_file(self, path: Path) -> None:
         self.current_file = path
@@ -635,6 +849,11 @@ QToolButton:hover {
     border-color: #3f3f3f;
     color: #ffffff;
 }
+QToolButton[popupActive="true"] {
+    background: #303030;
+    border-color: #4a4a4a;
+    color: #ffffff;
+}
 QToolButton:pressed {
     background: #3a3a3a;
     border-color: #4a4a4a;
@@ -652,36 +871,23 @@ QToolButton:focus {
 }
 QToolButton::menu-indicator { image: none; width: 0; }
 QToolButton::menu-button { width: 0; border: none; }
-QComboBox {
+QToolButton#headingButton {
     background: #202020;
     color: #d7d7d7;
     border: 1px solid #343434;
     border-radius: 7px;
-    padding: 0 8px 0 4px;
+    padding: 0;
     margin-left: 4px;
     font-size: 12px;
     font-weight: 600;
-    min-width: 46px;
-    min-height: 18px;
-    selection-background-color: #3a3a3a;
-    selection-color: #ffffff;
     text-align: center;
 }
-QComboBox:hover, QComboBox:focus {
+QToolButton#headingButton:hover {
     background: #2b2b2b;
     border-color: #4a4a4a;
 }
-QComboBox::drop-down { border: 0; width: 10px; }
-QComboBox::down-arrow { image: none; border: none; }
-QComboBox QAbstractItemView {
-    background: #252525;
-    color: #d7d7d7;
-    border: 1px solid #3a3a3a;
-    border-radius: 8px;
-    outline: 0;
-    selection-background-color: #3a3a3a;
-    selection-color: #ffffff;
-    padding: 4px;
+QToolButton#markdownIconButton {
+    padding: 0;
 }
 QTextEdit, QTextBrowser {
     background: #1b1b1b;
@@ -730,6 +936,26 @@ QMenu::separator {
     height: 1px;
     background: #343434;
     margin: 4px 3px;
+}
+QFrame#saveAsPopup {
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+}
+QPushButton#saveAsFormatButton {
+    background: transparent;
+    color: #d7d7d7;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    padding: 0;
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+}
+QPushButton#saveAsFormatButton:hover {
+    background: #343434;
+    border-color: #464646;
+    color: #ffffff;
 }
 QToolTip {
     background: #2a2a2a;
