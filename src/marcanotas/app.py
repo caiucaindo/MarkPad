@@ -21,8 +21,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFileDialog,
-    QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -192,39 +190,11 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.preview)
         self.splitter.setSizes([540, 560])
 
-        self.title_label = QLabel("MarcaNotas")
-        self.title_label.setObjectName("titleLabel")
-        self.subtitle_label = QLabel("Markdown limpo, preview ao vivo e foco sem distrações")
-        self.subtitle_label.setObjectName("subtitleLabel")
-        self.path_label = QLabel("Sem arquivo aberto")
-        self.path_label.setObjectName("pathLabel")
-
         shell = QWidget()
         shell.setObjectName("appShell")
         layout = QVBoxLayout(shell)
-        layout.setContentsMargins(18, 16, 18, 18)
-        layout.setSpacing(12)
-
-        header_widget = QWidget()
-        header_widget.setObjectName("appHeader")
-        header = QHBoxLayout()
-        header.setContentsMargins(18, 14, 18, 14)
-        header.setSpacing(18)
-
-        title_stack = QVBoxLayout()
-        title_stack.setContentsMargins(0, 0, 0, 0)
-        title_stack.setSpacing(2)
-        title_stack.addWidget(self.title_label)
-        title_stack.addWidget(self.subtitle_label)
-        header.addLayout(title_stack)
-        header.addStretch()
-        meta_stack = QVBoxLayout()
-        meta_stack.setContentsMargins(0, 0, 0, 0)
-        meta_stack.setSpacing(6)
-        meta_stack.addWidget(self.path_label, alignment=Qt.AlignmentFlag.AlignRight)
-        header.addLayout(meta_stack)
-        header_widget.setLayout(header)
-        layout.addWidget(header_widget)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(5)
 
         layout.addWidget(self.create_actions_toolbar())
         layout.addWidget(self.create_markdown_toolbar())
@@ -294,43 +264,43 @@ class MainWindow(QMainWindow):
 
         self.heading_box = QComboBox()
         self.heading_box.setObjectName("headingBox")
-        self.heading_box.addItems(["Normal", "H1", "H2", "H3", "H4", "H5", "H6"])
+        self.heading_box.addItems(["Padrão", "H1", "H2", "H3", "H4", "H5", "H6"])
         self.heading_box.setToolTip(self.action_tip("Nível de título"))
         self.heading_box.activated.connect(self.apply_heading)
         toolbar.addWidget(self.heading_box)
         toolbar.addSeparator()
 
-        self.bold_action = QAction("B", self)
+        self.bold_action = QAction("𝐁", self)
         self.bold_action.setShortcut(QKeySequence.StandardKey.Bold)
         self.bold_action.setCheckable(True)
         self.bold_action.setToolTip(self.action_tip("Negrito", "Ctrl+B"))
         self.bold_action.triggered.connect(lambda checked=False: self.toggle_inline("**", self.bold_action))
         toolbar.addAction(self.bold_action)
 
-        self.italic_action = QAction("I", self)
+        self.italic_action = QAction("𝑖", self)
         self.italic_action.setShortcut(QKeySequence.StandardKey.Italic)
         self.italic_action.setCheckable(True)
         self.italic_action.setToolTip(self.action_tip("Itálico", "Ctrl+I"))
         self.italic_action.triggered.connect(lambda checked=False: self.toggle_inline("*", self.italic_action))
         toolbar.addAction(self.italic_action)
 
-        self.code_action = QAction("`", self)
+        self.code_action = QAction("`x`", self)
         self.code_action.setCheckable(True)
-        self.code_action.setToolTip(self.action_tip("Código inline"))
+        self.code_action.setToolTip(self.action_tip("Inline"))
         self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
         toolbar.addAction(self.code_action)
 
-        quote = QAction("❝", self)
+        quote = QAction(">", self)
         quote.setToolTip(self.action_tip("Citação"))
         quote.triggered.connect(lambda checked=False: self.toggle_line_prefix("> "))
         toolbar.addAction(quote)
 
-        bullet = QAction("•", self)
+        bullet = QAction("•—", self)
         bullet.setToolTip(self.action_tip("Lista"))
         bullet.triggered.connect(lambda checked=False: self.toggle_line_prefix("- "))
         toolbar.addAction(bullet)
 
-        code_block = QAction("</>", self)
+        code_block = QAction("```", self)
         code_block.setToolTip(self.action_tip("Bloco de código"))
         code_block.triggered.connect(self.toggle_code_block)
         toolbar.addAction(code_block)
@@ -443,10 +413,7 @@ class MainWindow(QMainWindow):
         self.update_header_metadata()
 
     def update_header_metadata(self) -> None:
-        if self.current_file:
-            self.path_label.setText(str(self.current_file))
-            return
-        self.path_label.setText("Rascunho local • salve como .md")
+        return
 
     def toggle_inline(self, marker: str, action: QAction) -> None:
         if self.mode == ViewMode.FOCUS:
@@ -572,29 +539,6 @@ QMainWindow, QWidget#appShell {
     color: #d7d7d7;
     font-family: 'Segoe UI Variable', 'Segoe UI';
 }
-QWidget#appHeader {
-    background: #252525;
-    border: 1px solid #343434;
-    border-radius: 10px;
-}
-QLabel#titleLabel {
-    color: #f2f2f2;
-    font-size: 16px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
-}
-QLabel#subtitleLabel {
-    color: #8f8f8f;
-    font-size: 11px;
-}
-QLabel#pathLabel {
-    color: #a8a8a8;
-    background: #202020;
-    border: 1px solid #343434;
-    border-radius: 7px;
-    padding: 3px 7px;
-    font-size: 11px;
-}
 QToolBar {
     background: #252525;
     border: 1px solid #343434;
@@ -644,10 +588,10 @@ QComboBox {
     color: #d7d7d7;
     border: 1px solid #343434;
     border-radius: 7px;
-    padding: 4px 20px 4px 7px;
+    padding: 4px 10px 4px 7px;
     font-size: 12px;
     font-weight: 600;
-    min-width: 78px;
+    min-width: 44px;
     min-height: 18px;
     selection-background-color: #3a3a3a;
     selection-color: #ffffff;
@@ -656,7 +600,7 @@ QComboBox:hover, QComboBox:focus {
     background: #2b2b2b;
     border-color: #4a4a4a;
 }
-QComboBox::drop-down { border: 0; width: 18px; }
+QComboBox::drop-down { border: 0; width: 8px; }
 QComboBox::down-arrow { image: none; border: none; }
 QComboBox QAbstractItemView {
     background: #252525;
