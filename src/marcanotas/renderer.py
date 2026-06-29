@@ -18,33 +18,32 @@ except ModuleNotFoundError:  # permite testes/checagem antes de instalar depend√
     get_lexer_by_name = None  # type: ignore[assignment]
 
 
-PYGMENTS_CSS = HtmlFormatter(style="github-dark").get_style_defs(".highlight") if HtmlFormatter else ""
+PYGMENTS_CSS = HtmlFormatter(style="native").get_style_defs(".highlight") if HtmlFormatter else ""
 
 PAGE_CSS = f"""
-body {{ margin: 0; padding: 24px; background: #0a0f1f; color: #dce7f8;
-       font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 15px; line-height: 1.72; }}
-h1, h2, h3, h4, h5, h6 {{ color: #f8fbff; line-height: 1.16; margin: 0.9em 0 0.38em; letter-spacing: -0.035em; }}
-h1 {{ font-size: 2.08em; }}
-h2 {{ font-size: 1.62em; }}
-h3 {{ font-size: 1.28em; }}
-p {{ margin: 0.45em 0 0.95em; }}
+body {{ margin: 0; padding: 18px; background: #1b1b1b; color: #dcdcdc;
+       font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 15px; line-height: 1.68; }}
+h1, h2, h3, h4, h5, h6 {{ color: #f0f0f0; line-height: 1.18; margin: 0.8em 0 0.36em; letter-spacing: -0.02em; }}
+h1 {{ font-size: 1.9em; }}
+h2 {{ font-size: 1.45em; }}
+h3 {{ font-size: 1.18em; }}
+p {{ margin: 0.42em 0 0.86em; }}
 strong {{ color: #ffffff; }}
-code {{ background: rgba(20,184,166,.14); color: #7dd3fc; border: 1px solid rgba(125,211,252,.14);
-       border-radius: 7px; padding: 2px 6px; font-family: 'Cascadia Mono', Consolas, monospace; }}
-pre, .highlight {{ background: #080d19; color: #e5e7eb; border: 1px solid rgba(148,163,184,.18);
-      border-radius: 16px; padding: 15px; overflow: auto; box-shadow: 0 16px 38px rgba(0,0,0,.24); }}
+code {{ background: #2b2b2b; color: #eeeeee; border: 1px solid #3a3a3a;
+       border-radius: 5px; padding: 1px 5px; font-family: 'Cascadia Mono', Consolas, monospace; }}
+pre, .highlight {{ background: #202020; color: #eeeeee; border: 1px solid #343434;
+       border-radius: 9px; padding: 12px; overflow: auto; }}
 pre code, .highlight code {{ background: transparent; border: 0; padding: 0; }}
-blockquote {{ border-left: 4px solid #2dd4bf; margin: 1.05em 0; padding: 11px 15px;
-              background: rgba(20,184,166,.10); color: #c7f9f1; border-radius: 0 14px 14px 0; }}
-a {{ color: #7dd3fc; text-decoration: none; font-weight: 700; }}
-a:hover {{ color: #a5f3fc; text-decoration: underline; }}
+blockquote {{ border-left: 3px solid #777777; margin: 0.95em 0; padding: 8px 12px;
+              background: #222222; color: #cfcfcf; border-radius: 0 7px 7px 0; }}
+a {{ color: #cfcfcf; text-decoration: underline; text-underline-offset: 3px; }}
 ul, ol {{ padding-left: 1.45em; }}
-li {{ margin: .16em 0; }}
-hr {{ border: 0; border-top: 1px solid rgba(148,163,184,.20); margin: 1.4em 0; }}
-table {{ border-collapse: collapse; width: 100%; margin: 1em 0; border-radius: 14px; overflow: hidden; }}
-td, th {{ border: 1px solid rgba(148,163,184,.20); padding: 9px 11px; }}
-th {{ background: rgba(30,41,59,.76); color: #f8fbff; }}
-tr:nth-child(even) {{ background: rgba(148,163,184,.06); }}
+li {{ margin: .14em 0; }}
+hr {{ border: 0; border-top: 1px solid #343434; margin: 1.3em 0; }}
+table {{ border-collapse: collapse; width: 100%; margin: 1em 0; border-radius: 8px; overflow: hidden; }}
+td, th {{ border: 1px solid #343434; padding: 7px 9px; }}
+th {{ background: #252525; color: #f0f0f0; }}
+tr:nth-child(even) {{ background: #202020; }}
 {PYGMENTS_CSS}
 """
 

@@ -42,7 +42,7 @@ from marcanotas.view_modes import ViewMode, next_mode
 MARKDOWN_SUFFIXES = {".md", ".markdown"}
 
 
-def line_icon(kind: str, color: str = "#d7e1ff") -> QIcon:
+def line_icon(kind: str, color: str = "#d0d0d0") -> QIcon:
     """Ícones vetoriais leves para manter o acabamento visual sem assets externos."""
     pixmap = QPixmap(22, 22)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -167,7 +167,7 @@ class MainWindow(QMainWindow):
         self.pending_marks: list[str] = []
 
         self.setWindowTitle("MarcaNotas")
-        self.resize(1120, 760)
+        self.resize(980, 680)
         self.setStyleSheet(STYLE)
 
         self.editor = MarkdownEditor()
@@ -568,193 +568,172 @@ class MainWindow(QMainWindow):
 
 STYLE = """
 QMainWindow, QWidget#appShell {
-    background: #070a12;
-    color: #dce7f8;
+    background: #1f1f1f;
+    color: #d7d7d7;
     font-family: 'Segoe UI Variable', 'Segoe UI';
 }
 QWidget#appHeader {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-        stop:0 #111827, stop:.46 #111e35, stop:1 #142f3c);
-    border: 1px solid rgba(149,163,184,.24);
-    border-radius: 24px;
+    background: #252525;
+    border: 1px solid #343434;
+    border-radius: 10px;
 }
 QLabel#titleLabel {
-    color: #f8fbff;
-    font-size: 26px;
-    font-weight: 800;
-    letter-spacing: -0.05em;
+    color: #f2f2f2;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
 }
 QLabel#subtitleLabel {
-    color: rgba(220,231,248,.72);
-    font-size: 13px;
-    font-weight: 500;
+    color: #8f8f8f;
+    font-size: 11px;
 }
 QLabel#pathLabel {
-    color: #aebad0;
-    background: rgba(6,10,20,.48);
-    border: 1px solid rgba(148,163,184,.18);
-    border-radius: 12px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 600;
+    color: #a8a8a8;
+    background: #202020;
+    border: 1px solid #343434;
+    border-radius: 7px;
+    padding: 3px 7px;
+    font-size: 11px;
 }
 QToolBar {
-    background: rgba(13,18,30,.92);
-    border: 1px solid rgba(148,163,184,.18);
-    border-radius: 18px;
-    spacing: 8px;
-    padding: 7px;
+    background: #252525;
+    border: 1px solid #343434;
+    border-radius: 9px;
+    spacing: 3px;
+    padding: 3px;
 }
 QToolBar::separator {
-    background: rgba(148,163,184,.22);
+    background: #3a3a3a;
     width: 1px;
-    margin: 6px 8px;
+    margin: 3px 5px;
 }
 QToolButton {
-    background: rgba(24,31,46,.84);
-    color: #d9e4f5;
-    border: 1px solid rgba(148,163,184,.18);
-    border-radius: 12px;
-    padding: 8px 12px;
-    font-weight: 700;
-    min-height: 22px;
+    background: transparent;
+    color: #d0d0d0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 4px 7px;
+    font-size: 12px;
+    font-weight: 600;
+    min-height: 18px;
 }
 QToolButton:hover {
-    background: rgba(41,54,77,.96);
-    border-color: rgba(94,234,212,.54);
-    color: #f8fbff;
-}
-QToolButton:pressed {
-    background: #0f766e;
-    border-color: #2dd4bf;
+    background: #303030;
+    border-color: #3f3f3f;
     color: #ffffff;
 }
+QToolButton:pressed {
+    background: #3a3a3a;
+    border-color: #4a4a4a;
+}
 QToolButton:checked {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0f766e, stop:1 #2563eb);
-    border-color: rgba(45,212,191,.72);
+    background: #383838;
+    border-color: #5a5a5a;
     color: #ffffff;
 }
 QToolButton:disabled {
-    background: rgba(20,25,35,.46);
-    color: rgba(174,186,208,.42);
-    border-color: rgba(148,163,184,.10);
+    color: #666666;
 }
 QToolButton:focus {
-    border-color: #38bdf8;
+    border-color: #6a6a6a;
 }
-QToolButton::menu-indicator {
-    image: none;
-    width: 0;
-}
-QToolButton::menu-button {
-    width: 0;
-    border: none;
-}
+QToolButton::menu-indicator { image: none; width: 0; }
+QToolButton::menu-button { width: 0; border: none; }
 QComboBox {
-    background: rgba(24,31,46,.92);
-    color: #edf4ff;
-    border: 1px solid rgba(148,163,184,.18);
-    border-radius: 12px;
-    padding: 8px 30px 8px 12px;
-    font-weight: 700;
-    min-width: 96px;
-    min-height: 22px;
-    selection-background-color: #0f766e;
+    background: #202020;
+    color: #d7d7d7;
+    border: 1px solid #343434;
+    border-radius: 7px;
+    padding: 4px 20px 4px 7px;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 78px;
+    min-height: 18px;
+    selection-background-color: #3a3a3a;
     selection-color: #ffffff;
 }
-QComboBox:hover {
-    background: rgba(41,54,77,.96);
-    border-color: rgba(56,189,248,.58);
+QComboBox:hover, QComboBox:focus {
+    background: #2b2b2b;
+    border-color: #4a4a4a;
 }
-QComboBox:focus {
-    border-color: #38bdf8;
-}
-QComboBox::drop-down {
-    border: 0;
-    width: 26px;
-}
-QComboBox::down-arrow {
-    image: none;
-    border: none;
-}
+QComboBox::drop-down { border: 0; width: 18px; }
+QComboBox::down-arrow { image: none; border: none; }
 QComboBox QAbstractItemView {
-    background: #111827;
-    color: #dce7f8;
-    border: 1px solid rgba(148,163,184,.22);
-    border-radius: 12px;
+    background: #252525;
+    color: #d7d7d7;
+    border: 1px solid #3a3a3a;
+    border-radius: 8px;
     outline: 0;
-    selection-background-color: #164e63;
+    selection-background-color: #3a3a3a;
     selection-color: #ffffff;
-    padding: 6px;
+    padding: 4px;
 }
 QTextEdit, QTextBrowser {
-    background: #0b1020;
-    color: #dce7f8;
-    border: 1px solid rgba(148,163,184,.16);
-    border-radius: 22px;
-    padding: 18px;
+    background: #1b1b1b;
+    color: #dcdcdc;
+    border: 1px solid #303030;
+    border-radius: 10px;
+    padding: 12px;
 }
 QTextEdit:focus {
-    border: 1px solid rgba(45,212,191,.70);
-    background: #0d1425;
+    border: 1px solid #555555;
+    background: #1d1d1d;
 }
 QTextEdit {
-    selection-background-color: #155e75;
-    selection-color: #f8fbff;
+    selection-background-color: #4b4b4b;
+    selection-color: #ffffff;
 }
 QTextBrowser#markdownPreview {
-    background: #0a0f1f;
-    color: #dce7f8;
+    background: #1b1b1b;
+    color: #dcdcdc;
 }
 QSplitter::handle {
-    background: rgba(148,163,184,.24);
-    width: 5px;
-    margin: 24px 5px;
-    border-radius: 3px;
+    background: #2a2a2a;
+    width: 3px;
+    margin: 12px 4px;
+    border-radius: 2px;
 }
 QSplitter::handle:hover {
-    background: rgba(45,212,191,.62);
+    background: #4a4a4a;
 }
 QMenu {
-    background: #101827;
-    color: #dce7f8;
-    border: 1px solid rgba(148,163,184,.22);
-    border-radius: 14px;
-    padding: 7px;
+    background: #252525;
+    color: #d7d7d7;
+    border: 1px solid #3a3a3a;
+    border-radius: 9px;
+    padding: 4px;
 }
 QMenu::item {
-    padding: 8px 20px;
-    border-radius: 9px;
+    padding: 5px 14px;
+    border-radius: 6px;
 }
 QMenu::item:selected {
-    background: #164e63;
+    background: #343434;
     color: #ffffff;
 }
 QMenu::separator {
     height: 1px;
-    background: rgba(148,163,184,.18);
-    margin: 6px 4px;
+    background: #343434;
+    margin: 4px 3px;
 }
 QToolTip {
-    background: #0f172a;
-    color: #edf4ff;
-    border: 1px solid rgba(148,163,184,.28);
-    border-radius: 10px;
-    padding: 7px 9px;
+    background: #2a2a2a;
+    color: #eeeeee;
+    border: 1px solid #484848;
+    border-radius: 7px;
+    padding: 5px 7px;
 }
 QScrollBar:vertical {
     background: transparent;
-    width: 10px;
-    margin: 8px 3px 8px 0;
+    width: 8px;
+    margin: 6px 2px 6px 0;
 }
 QScrollBar::handle:vertical {
-    background: rgba(148,163,184,.34);
-    border-radius: 5px;
-    min-height: 36px;
+    background: #4a4a4a;
+    border-radius: 4px;
+    min-height: 32px;
 }
-QScrollBar::handle:vertical:hover {
-    background: rgba(94,234,212,.58);
-}
+QScrollBar::handle:vertical:hover { background: #666666; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     height: 0;
@@ -763,17 +742,15 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 }
 QScrollBar:horizontal {
     background: transparent;
-    height: 10px;
-    margin: 0 8px 3px 8px;
+    height: 8px;
+    margin: 0 6px 2px 6px;
 }
 QScrollBar::handle:horizontal {
-    background: rgba(148,163,184,.34);
-    border-radius: 5px;
-    min-width: 36px;
+    background: #4a4a4a;
+    border-radius: 4px;
+    min-width: 32px;
 }
-QScrollBar::handle:horizontal:hover {
-    background: rgba(94,234,212,.58);
-}
+QScrollBar::handle:horizontal:hover { background: #666666; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
 QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
     width: 0;
