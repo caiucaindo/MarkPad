@@ -1,21 +1,24 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QFont, QKeySequence
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QAction, QFont, QKeySequence, QTextBlockFormat, QTextCharFormat
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QMessageBox,
-    QPushButton,
     QSplitter,
     QTextBrowser,
     QTextEdit,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -24,16 +27,69 @@ from marcanotas.renderer import render_markdown
 from marcanotas.view_modes import ViewMode, next_mode
 
 
+MARKDOWN_SUFFIXES = {".md", ".markdown"}
+
+
+def save_path_for_markdown(path: Path) -> Path:
+    """Garante que textos abertos como .txt sejam salvos como Markdown."""
+    if path.suffix.lower() not in MARKDOWN_SUFFIXES:
+        return path.with_suffix(".md")
+    return path
+
+
+def needs_markdown_save_confirmation(path: Path | None) -> bool:
+    return path is not None and path.suffix.lower() not in MARKDOWN_SUFFIXES
+
+
+class MarkdownEditor(QTextEdit):
+    """Editor textual com continuação automática de listas/citações."""
+
+    def keyPressEvent(self, event) -> None:  # type: ignore[override]
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            cursor = self.textCursor()
+            block_text = cursor.block().text()
+            match = re.match(r"^(\s*)((?:[-*+]\s+)|(?:>\s*)|(?:\d+\.\s+))", block_text)
+            if match:
+                indent, marker = match.groups()
+                remainder = block_text[match.end() :].strip()
+                if not remainder:
+                    cursor.movePosition(cursor.MoveOperation.StartOfBlock)
+                    cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
+                    cursor.removeSelectedText()
+                    self.setTextCursor(cursor)
+                    return
+
+                if re.match(r"\d+\.\s+", marker):
+                    marker = f"{int(marker.split('.')[0]) + 1}. "
+                cursor.insertText(f"\n{indent}{marker}")
+                return
+        super().keyPressEvent(event)
+
+
+class HoverMenuButton(QToolButton):
+    def enterEvent(self, event) -> None:  # type: ignore[override]
+        super().enterEvent(event)
+        if self.menu() is not None:
+            QTimer.singleShot(450, self.show_menu_if_hovered)
+
+    def show_menu_if_hovered(self) -> None:
+        if self.underMouse() and self.menu() is not None:
+            self.showMenu()
+
+
 class MainWindow(QMainWindow):
     def __init__(self, file_path: str | None = None) -> None:
         super().__init__()
         self.current_file: Path | None = Path(file_path) if file_path else None
         self.mode = ViewMode.SPLIT
+        self._syncing = False
+        self.pending_marks: list[str] = []
+
         self.setWindowTitle("MarcaNotas")
         self.resize(980, 680)
         self.setStyleSheet(STYLE)
 
-        self.editor = QTextEdit()
+        self.editor = MarkdownEditor()
         self.editor.setAcceptRichText(False)
         self.editor.setFont(QFont("Cascadia Mono", 11))
         self.editor.textChanged.connect(self.refresh_preview)
@@ -42,7 +98,7 @@ class MainWindow(QMainWindow):
         self.preview.setOpenExternalLinks(True)
 
         self.focus_editor = QTextEdit()
-        self.focus_editor.setAcceptRichText(False)
+        self.focus_editor.setAcceptRichText(True)
         self.focus_editor.setFont(QFont("Segoe UI", 12))
         self.focus_editor.textChanged.connect(self.sync_focus_to_editor)
 
@@ -51,69 +107,143 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.preview)
         self.splitter.setSizes([480, 500])
 
-        self.mode_label = QLabel("Dividido")
-        self.mode_button = QPushButton("Alternar modo")
-        self.mode_button.clicked.connect(self.cycle_mode)
+        self.title_label = QLabel("MarcaNotas")
+        self.title_label.setObjectName("titleLabel")
+        self.mode_label = QLabel()
+        self.mode_label.setObjectName("modeLabel")
 
         shell = QWidget()
         layout = QVBoxLayout(shell)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 6, 8, 8)
+        layout.setSpacing(5)
+
         header = QHBoxLayout()
-        header.addWidget(QLabel("MarcaNotas"))
-        header.addStretch()
+        header.setSpacing(18)
+        header.addWidget(self.title_label)
         header.addWidget(self.mode_label)
-        header.addWidget(self.mode_button)
+        header.addStretch()
         layout.addLayout(header)
-        layout.addWidget(self.splitter)
-        layout.addWidget(self.focus_editor)
+
+        layout.addWidget(self.create_actions_toolbar())
+        layout.addWidget(self.create_markdown_toolbar())
+        layout.addWidget(self.splitter, 1)
+        layout.addWidget(self.focus_editor, 1)
         self.setCentralWidget(shell)
 
-        self.create_actions()
         self.load_initial_text()
         self.apply_mode()
 
-    def create_actions(self) -> None:
+    def create_actions_toolbar(self) -> QToolBar:
         toolbar = QToolBar("Arquivo")
         toolbar.setMovable(False)
-        self.addToolBar(toolbar)
 
         open_action = QAction("Abrir", self)
         open_action.setShortcut(QKeySequence.StandardKey.Open)
         open_action.triggered.connect(self.open_file)
         toolbar.addAction(open_action)
 
-        save_action = QAction("Salvar", self)
-        save_action.setShortcut(QKeySequence.StandardKey.Save)
-        save_action.triggered.connect(self.save_file)
-        toolbar.addAction(save_action)
+        self.save_action = QAction("Salvar", self)
+        self.save_action.setShortcut(QKeySequence.StandardKey.Save)
+        self.save_action.triggered.connect(self.save_file)
+
+        save_as_action = QAction("Salvar como", self)
+        save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        save_as_action.triggered.connect(self.save_file_as)
+        self.addAction(save_as_action)
+
+        save_menu = QMenu(self)
+        save_menu.addAction(save_as_action)
+
+        save_button = HoverMenuButton()
+        save_button.setText("Salvar")
+        save_button.setDefaultAction(self.save_action)
+        save_button.setMenu(save_menu)
+        save_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        save_button.setToolTip("Salvar. Passe o mouse para Salvar como (Ctrl+Shift+S).")
+        toolbar.addWidget(save_button)
 
         mode_action = QAction("Modo", self)
         mode_action.setShortcut("Ctrl+Tab")
+        mode_action.setToolTip("Alternar modo (Ctrl+Tab)")
         mode_action.triggered.connect(self.cycle_mode)
         toolbar.addAction(mode_action)
+
+        return toolbar
+
+    def create_markdown_toolbar(self) -> QToolBar:
+        toolbar = QToolBar("Markdown")
+        toolbar.setMovable(False)
+
+        self.heading_box = QComboBox()
+        self.heading_box.addItems(["Texto", "H1", "H2", "H3", "H4", "H5", "H6", "H7"])
+        self.heading_box.activated.connect(self.apply_heading)
+        toolbar.addWidget(self.heading_box)
+
+        self.bold_action = QAction("Negrito", self)
+        self.bold_action.setShortcut(QKeySequence.StandardKey.Bold)
+        self.bold_action.setCheckable(True)
+        self.bold_action.triggered.connect(lambda checked=False: self.toggle_inline("**", self.bold_action))
+        toolbar.addAction(self.bold_action)
+
+        self.italic_action = QAction("Itálico", self)
+        self.italic_action.setShortcut(QKeySequence.StandardKey.Italic)
+        self.italic_action.setCheckable(True)
+        self.italic_action.triggered.connect(lambda checked=False: self.toggle_inline("*", self.italic_action))
+        toolbar.addAction(self.italic_action)
+
+        self.code_action = QAction("Código", self)
+        self.code_action.setCheckable(True)
+        self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
+        toolbar.addAction(self.code_action)
+
+        quote = QAction("Citação", self)
+        quote.triggered.connect(lambda checked=False: self.toggle_line_prefix("> "))
+        toolbar.addAction(quote)
+
+        bullet = QAction("Lista", self)
+        bullet.triggered.connect(lambda checked=False: self.toggle_line_prefix("- "))
+        toolbar.addAction(bullet)
+
+        code_block = QAction("Bloco código", self)
+        code_block.triggered.connect(self.toggle_code_block)
+        toolbar.addAction(code_block)
+
+        return toolbar
 
     def load_initial_text(self) -> None:
         if self.current_file and self.current_file.exists():
             self.editor.setPlainText(self.current_file.read_text(encoding="utf-8"))
+            self.update_window_title()
         else:
             self.editor.setPlainText("# Nova nota\n\nEscreva seu Markdown aqui.")
         self.refresh_preview()
 
     def refresh_preview(self) -> None:
+        if self._syncing:
+            return
         self.preview.setHtml(render_markdown(self.editor.toPlainText()))
-        if self.focus_editor.toPlainText() != self.editor.toPlainText():
+        if not self.focus_editor.hasFocus() and self.focus_editor.toMarkdown() != self.editor.toPlainText():
+            self._syncing = True
             self.focus_editor.blockSignals(True)
-            self.focus_editor.setPlainText(self.editor.toPlainText())
+            self.focus_editor.setMarkdown(self.editor.toPlainText())
             self.focus_editor.blockSignals(False)
+            self._syncing = False
 
     def sync_focus_to_editor(self) -> None:
-        if self.editor.toPlainText() == self.focus_editor.toPlainText():
+        if self._syncing:
             return
+        markdown = self.focus_editor.toMarkdown()
+        if self.editor.toPlainText() == markdown:
+            return
+        self._syncing = True
         self.editor.blockSignals(True)
-        self.editor.setPlainText(self.focus_editor.toPlainText())
+        self.editor.setPlainText(markdown)
         self.editor.blockSignals(False)
-        self.preview.setHtml(render_markdown(self.focus_editor.toPlainText()))
+        self.preview.setHtml(render_markdown(markdown))
+        self._syncing = False
+
+    def active_text_edit(self) -> QTextEdit:
+        return self.focus_editor if self.mode == ViewMode.FOCUS else self.editor
 
     def cycle_mode(self) -> None:
         self.mode = next_mode(self.mode)
@@ -121,37 +251,187 @@ class MainWindow(QMainWindow):
 
     def apply_mode(self) -> None:
         self.splitter.setVisible(self.mode != ViewMode.FOCUS)
-        self.editor.setVisible(self.mode == ViewMode.SPLIT or self.mode == ViewMode.EDITOR)
+        self.editor.setVisible(self.mode in (ViewMode.SPLIT, ViewMode.EDITOR))
         self.preview.setVisible(self.mode == ViewMode.SPLIT)
         self.focus_editor.setVisible(self.mode == ViewMode.FOCUS)
         labels = {ViewMode.SPLIT: "Dividido", ViewMode.EDITOR: "Editor", ViewMode.FOCUS: "Leitura editável"}
-        self.mode_label.setText(labels[self.mode])
+        self.mode_label.setText(f"- {labels[self.mode]}")
 
     def open_file(self) -> None:
-        name, _ = QFileDialog.getOpenFileName(self, "Abrir Markdown", "", "Markdown (*.md *.markdown);;Texto (*.txt);;Todos (*.*)")
+        name, _ = QFileDialog.getOpenFileName(
+            self,
+            "Abrir nota",
+            "",
+            "Notas (*.md *.markdown *.txt);;Markdown (*.md *.markdown);;Texto (*.txt);;Todos (*.*)",
+        )
         if not name:
             return
         self.current_file = Path(name)
         self.editor.setPlainText(self.current_file.read_text(encoding="utf-8"))
-        self.setWindowTitle(f"MarcaNotas — {self.current_file.name}")
+        self.update_window_title()
 
     def save_file(self) -> None:
         if self.current_file is None:
-            name, _ = QFileDialog.getSaveFileName(self, "Salvar Markdown", "nota.md", "Markdown (*.md);;Texto (*.txt)")
-            if not name:
+            self.save_file_as()
+            return
+        if needs_markdown_save_confirmation(self.current_file):
+            target = save_path_for_markdown(self.current_file)
+            answer = QMessageBox.question(
+                self,
+                "Salvar como Markdown",
+                f"O arquivo original é '{self.current_file.suffix or 'sem extensão'}'.\n"
+                f"O salvamento rápido criará '{target.name}' e passará a salvar nele.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
                 return
-            self.current_file = Path(name)
+        self.write_current_file(save_path_for_markdown(self.current_file))
+
+    def save_file_as(self) -> None:
+        start = str(save_path_for_markdown(self.current_file)) if self.current_file else "nota.md"
+        name, _ = QFileDialog.getSaveFileName(self, "Salvar Markdown como", start, "Markdown (*.md);;Todos (*.*)")
+        if not name:
+            return
+        self.write_current_file(save_path_for_markdown(Path(name)))
+
+    def write_current_file(self, path: Path) -> None:
+        self.current_file = path
         self.current_file.write_text(self.editor.toPlainText(), encoding="utf-8")
-        self.setWindowTitle(f"MarcaNotas — {self.current_file.name}")
-        QMessageBox.information(self, "MarcaNotas", "Nota salva.")
+        self.update_window_title()
+
+    def update_window_title(self) -> None:
+        if self.current_file:
+            self.setWindowTitle(f"MarcaNotas - {self.current_file.name}")
+
+    def toggle_inline(self, marker: str, action: QAction) -> None:
+        if self.mode == ViewMode.FOCUS:
+            self.toggle_rich_format(marker, action)
+            return
+        editor = self.editor
+        cursor = editor.textCursor()
+        if cursor.hasSelection():
+            text = cursor.selectedText().replace("\u2029", "\n")
+            if text.startswith(marker) and text.endswith(marker):
+                cursor.insertText(text[len(marker) : -len(marker)])
+            elif self.remove_surrounding_marker(cursor, marker):
+                pass
+            else:
+                cursor.insertText(f"{marker}{text}{marker}")
+            action.setChecked(False)
+            editor.setFocus()
+            return
+
+        if marker in self.pending_marks:
+            cursor.insertText(marker)
+            self.pending_marks.remove(marker)
+            action.setChecked(False)
+        else:
+            cursor.insertText(marker)
+            self.pending_marks.append(marker)
+            action.setChecked(True)
+        editor.setTextCursor(cursor)
+        editor.setFocus()
+
+    def remove_surrounding_marker(self, cursor, marker: str) -> bool:  # type: ignore[no-untyped-def]
+        start = cursor.selectionStart()
+        end = cursor.selectionEnd()
+        text = self.editor.toPlainText()
+        if text[start - len(marker) : start] != marker or text[end : end + len(marker)] != marker:
+            return False
+        selected = text[start:end]
+        cursor.setPosition(start - len(marker))
+        cursor.setPosition(end + len(marker), cursor.MoveMode.KeepAnchor)
+        cursor.insertText(selected)
+        return True
+
+    def toggle_rich_format(self, marker: str, action: QAction) -> None:
+        fmt = QTextCharFormat()
+        if marker == "**":
+            active = self.focus_editor.fontWeight() >= int(QFont.Weight.Bold)
+            fmt.setFontWeight(QFont.Weight.Normal if active else QFont.Weight.Bold)
+            action.setChecked(not active)
+        elif marker == "*":
+            active = self.focus_editor.fontItalic()
+            fmt.setFontItalic(not active)
+            action.setChecked(not active)
+        else:
+            active = self.focus_editor.currentFont().family() == "Cascadia Mono"
+            fmt.setFontFamily("Segoe UI" if active else "Cascadia Mono")
+            fmt.setBackground(Qt.GlobalColor.transparent)
+            action.setChecked(not active)
+        self.focus_editor.mergeCurrentCharFormat(fmt)
+        self.focus_editor.setFocus()
+
+    def apply_heading(self, index: int) -> None:
+        if self.mode == ViewMode.FOCUS:
+            self.apply_rich_heading(index)
+            return
+        cursor = self.editor.textCursor()
+        cursor.movePosition(cursor.MoveOperation.StartOfBlock)
+        cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
+        text = re.sub(r"^#{1,7}\s+", "", cursor.selectedText())
+        cursor.insertText(text if index == 0 else f"{'#' * index} {text}")
+        self.editor.setFocus()
+
+    def apply_rich_heading(self, index: int) -> None:
+        cursor = self.focus_editor.textCursor()
+        block = QTextBlockFormat()
+        block.setHeadingLevel(min(index, 6))
+        cursor.mergeBlockFormat(block)
+        char_format = QTextCharFormat()
+        sizes = {0: 12, 1: 24, 2: 21, 3: 18, 4: 16, 5: 14, 6: 13, 7: 12}
+        char_format.setFontPointSize(sizes[index])
+        char_format.setFontWeight(QFont.Weight.Bold if index else QFont.Weight.Normal)
+        cursor.select(cursor.SelectionType.BlockUnderCursor)
+        cursor.mergeCharFormat(char_format)
+        self.focus_editor.setTextCursor(cursor)
+        self.focus_editor.setFocus()
+
+    def toggle_line_prefix(self, prefix: str) -> None:
+        editor = self.active_text_edit()
+        if editor is self.focus_editor:
+            cursor = editor.textCursor()
+            cursor.movePosition(cursor.MoveOperation.StartOfBlock)
+            cursor.insertText(prefix)
+            editor.setFocus()
+            return
+
+        cursor = self.editor.textCursor()
+        start = cursor.selectionStart()
+        end = cursor.selectionEnd()
+        cursor.setPosition(start)
+        while True:
+            cursor.movePosition(cursor.MoveOperation.StartOfBlock)
+            cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
+            text = cursor.selectedText()
+            cursor.insertText(text[len(prefix) :] if text.startswith(prefix) else prefix + text)
+            end += -len(prefix) if text.startswith(prefix) else len(prefix)
+            if cursor.position() >= end or not cursor.movePosition(cursor.MoveOperation.NextBlock):
+                break
+        self.editor.setFocus()
+
+    def toggle_code_block(self) -> None:
+        editor = self.editor if self.mode != ViewMode.FOCUS else self.focus_editor
+        cursor = editor.textCursor()
+        text = cursor.selectedText().replace("\u2029", "\n") if cursor.hasSelection() else ""
+        if text.startswith("```") and text.endswith("```"):
+            cursor.insertText(text.strip("`\n"))
+        else:
+            cursor.insertText(f"```\n{text}\n```")
+        editor.setFocus()
 
 
 STYLE = """
 QMainWindow, QWidget { background: #fff2a8; color: #222; font-family: 'Segoe UI'; }
-QToolBar { background: #ffe66d; border: 0; spacing: 6px; padding: 5px; }
-QPushButton, QToolButton { background: rgba(255,255,255,.55); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 6px 10px; }
-QTextEdit, QTextBrowser { background: #fff7bf; border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 10px; }
+QToolBar { background: #ffe66d; border: 0; spacing: 6px; padding: 3px; }
+QToolButton { background: rgba(255,255,255,.58); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 5px 9px; }
+QToolButton:hover { background: rgba(255,255,255,.82); border-color: rgba(0,0,0,.28); }
+QToolButton:checked { background: #ffd43b; border-color: rgba(0,0,0,.38); }
+QTextEdit, QTextBrowser { background: #fff7bf; border: 1px solid rgba(0,0,0,.14); border-radius: 12px; padding: 8px; }
+QTextEdit { selection-background-color: #ffd43b; }
+QComboBox { background: rgba(255,255,255,.58); border: 1px solid rgba(0,0,0,.12); border-radius: 8px; padding: 4px 8px; }
 QSplitter::handle { background: rgba(0,0,0,.12); width: 2px; }
+QLabel#titleLabel { font-size: 18px; font-weight: 700; }
+QLabel#modeLabel { font-size: 14px; color: #5c521d; padding-top: 3px; }
 """
 
 
