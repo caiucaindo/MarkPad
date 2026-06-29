@@ -1,0 +1,25 @@
+[project]
+name = "marcanotas"
+version = "0.1.0"
+description = "Editor/visualizador Markdown desktop minimalista inspirado nos Notas Adesivas do Windows."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "PySide6>=6.7",
+  "markdown-it-py>=3.0",
+  "pygments>=2.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2"]
+
+[project.scripts]
+marcanotas = "marcanotas.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
