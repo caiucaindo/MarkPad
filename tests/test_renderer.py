@@ -15,3 +15,10 @@ def test_render_markdown_supports_quotes_and_code_blocks() -> None:
     assert "blockquote" in html
     assert "citação" in html
     assert "highlight" in html or "<pre><code>" in html
+
+
+def test_render_markdown_supports_code_blocks_without_language() -> None:
+    html = render_markdown("```\ntexto\n```")
+
+    assert "texto" in html
+    assert "highlight" in html or "<pre><code>" in html

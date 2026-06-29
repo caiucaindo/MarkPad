@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import (
     QAction,
     QColor,
@@ -25,10 +25,13 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QSplitter,
+    QStyle,
+    QStyleOptionComboBox,
     QTextBrowser,
     QTextEdit,
     QToolBar,
     QToolButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -68,6 +71,22 @@ def line_icon(kind: str, color: str = "#d0d0d0") -> QIcon:
     elif kind == "focus":
         painter.drawEllipse(QRectF(5, 5, 12, 12))
         painter.drawEllipse(QRectF(9, 9, 4, 4))
+    elif kind == "list":
+        painter.setBrush(QColor(color))
+        painter.setPen(Qt.PenStyle.NoPen)
+        for y in (6.5, 11, 15.5):
+            painter.drawEllipse(QPointF(5.5, y), 1.45, 1.45)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(color), 1.45, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        for y in (6.5, 11, 15.5):
+            painter.drawLine(QPointF(9.5, y), QPointF(17, y))
+    elif kind == "codeblock":
+        painter.setPen(QPen(QColor(color), 1.75, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.drawLine(QPointF(8, 6.5), QPointF(4.8, 11))
+        painter.drawLine(QPointF(4.8, 11), QPointF(8, 15.5))
+        painter.drawLine(QPointF(14, 6.5), QPointF(17.2, 11))
+        painter.drawLine(QPointF(17.2, 11), QPointF(14, 15.5))
+        painter.drawLine(QPointF(12.5, 6), QPointF(9.5, 16))
     painter.end()
     return QIcon(pixmap)
 
@@ -145,6 +164,17 @@ class ZoomTextBrowser(QTextBrowser):
         super().wheelEvent(event)
 
 
+class CenteredComboBox(QComboBox):
+    def paintEvent(self, event) -> None:  # type: ignore[override]
+        painter = QStylePainter(self)
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        text = option.currentText
+        option.currentText = ""
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawText(self.rect().adjusted(0, 0, 0, -1), Qt.AlignmentFlag.AlignCenter, text)
+
+
 class HoverMenuButton(QToolButton):
     def enterEvent(self, event) -> None:  # type: ignore[override]
         super().enterEvent(event)
@@ -171,7 +201,7 @@ class MainWindow(QMainWindow):
         self.editor = MarkdownEditor()
         self.editor.setObjectName("markdownEditor")
         self.editor.setAcceptRichText(False)
-        self.editor.setFont(QFont("Cascadia Mono", 11))
+        self.editor.setFont(QFont("Roboto", 11))
         self.editor.textChanged.connect(self.refresh_preview)
 
         self.preview = ZoomTextBrowser()
@@ -181,7 +211,7 @@ class MainWindow(QMainWindow):
         self.focus_editor = ZoomTextEdit()
         self.focus_editor.setObjectName("focusEditor")
         self.focus_editor.setAcceptRichText(True)
-        self.focus_editor.setFont(QFont("Segoe UI", 12))
+        self.focus_editor.setFont(QFont("Roboto", 12))
         self.focus_editor.textChanged.connect(self.sync_focus_to_editor)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -204,12 +234,14 @@ class MainWindow(QMainWindow):
 
         self.load_initial_text()
         self.apply_mode()
+        self.editor.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def create_actions_toolbar(self) -> QToolBar:
         toolbar = QToolBar("Arquivo")
         toolbar.setObjectName("actionsToolbar")
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
+        toolbar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         open_action = QAction("Abrir", self)
@@ -243,6 +275,7 @@ class MainWindow(QMainWindow):
         save_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
         save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         save_button.setToolTip(self.action_tip("Salvar", "Ctrl+S"))
+        save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toolbar.addWidget(save_button)
         toolbar.addSeparator()
 
@@ -260,11 +293,13 @@ class MainWindow(QMainWindow):
         toolbar.setObjectName("markdownToolbar")
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
-        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        toolbar.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
-        self.heading_box = QComboBox()
+        self.heading_box = CenteredComboBox()
         self.heading_box.setObjectName("headingBox")
         self.heading_box.addItems(["Padrão", "H1", "H2", "H3", "H4", "H5", "H6"])
+        self.heading_box.setFixedSize(64, 26)
         self.heading_box.setToolTip(self.action_tip("Nível de título"))
         self.heading_box.activated.connect(self.apply_heading)
         toolbar.addWidget(self.heading_box)
@@ -276,6 +311,7 @@ class MainWindow(QMainWindow):
         self.bold_action.setToolTip(self.action_tip("Negrito", "Ctrl+B"))
         self.bold_action.triggered.connect(lambda checked=False: self.toggle_inline("**", self.bold_action))
         toolbar.addAction(self.bold_action)
+        self.fit_markdown_button(toolbar, self.bold_action)
 
         self.italic_action = QAction("𝑖", self)
         self.italic_action.setShortcut(QKeySequence.StandardKey.Italic)
@@ -283,29 +319,46 @@ class MainWindow(QMainWindow):
         self.italic_action.setToolTip(self.action_tip("Itálico", "Ctrl+I"))
         self.italic_action.triggered.connect(lambda checked=False: self.toggle_inline("*", self.italic_action))
         toolbar.addAction(self.italic_action)
+        self.fit_markdown_button(toolbar, self.italic_action)
 
-        self.code_action = QAction("`x`", self)
+        self.code_action = QAction("‹›", self)
         self.code_action.setCheckable(True)
         self.code_action.setToolTip(self.action_tip("Inline"))
         self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
         toolbar.addAction(self.code_action)
+        self.fit_markdown_button(toolbar, self.code_action)
 
         quote = QAction(">", self)
         quote.setToolTip(self.action_tip("Citação"))
         quote.triggered.connect(lambda checked=False: self.toggle_line_prefix("> "))
         toolbar.addAction(quote)
+        self.fit_markdown_button(toolbar, quote)
 
-        bullet = QAction("•—", self)
-        bullet.setToolTip(self.action_tip("Lista"))
-        bullet.triggered.connect(lambda checked=False: self.toggle_line_prefix("- "))
-        toolbar.addAction(bullet)
+        self.list_action = QAction("", self)
+        self.list_action.setIcon(line_icon("list", "#eeeeee"))
+        self.list_action.setToolTip(self.action_tip("Lista"))
+        self.list_action.triggered.connect(lambda checked=False: self.toggle_line_prefix("- "))
+        toolbar.addAction(self.list_action)
+        self.fit_markdown_button(toolbar, self.list_action)
 
-        code_block = QAction("```", self)
-        code_block.setToolTip(self.action_tip("Bloco de código"))
-        code_block.triggered.connect(self.toggle_code_block)
-        toolbar.addAction(code_block)
+        self.code_block_action = QAction("", self)
+        self.code_block_action.setIcon(line_icon("codeblock", "#eeeeee"))
+        self.code_block_action.setToolTip(self.action_tip("Bloco de código"))
+        self.code_block_action.triggered.connect(self.toggle_code_block)
+        toolbar.addAction(self.code_block_action)
+        self.fit_markdown_button(toolbar, self.code_block_action)
 
         return toolbar
+
+    @staticmethod
+    def fit_markdown_button(toolbar: QToolBar, action: QAction) -> None:
+        button = toolbar.widgetForAction(action)
+        if isinstance(button, QToolButton):
+            button.setFixedSize(30, 26)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            if not action.icon().isNull():
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+                button.setIconSize(QSize(18, 18))
 
     @staticmethod
     def action_tip(label: str, shortcut: str | None = None) -> str:
@@ -523,6 +576,7 @@ class MainWindow(QMainWindow):
         self.editor.setFocus()
 
     def toggle_code_block(self) -> None:
+        self.cancel_pending_inline("`", self.code_action)
         editor = self.editor if self.mode != ViewMode.FOCUS else self.focus_editor
         cursor = editor.textCursor()
         text = cursor.selectedText().replace("\u2029", "\n") if cursor.hasSelection() else ""
@@ -532,12 +586,27 @@ class MainWindow(QMainWindow):
             cursor.insertText(f"```\n{text}\n```")
         editor.setFocus()
 
+    def cancel_pending_inline(self, marker: str, action: QAction) -> None:
+        if marker not in self.pending_marks:
+            return
+        self.pending_marks.remove(marker)
+        action.setChecked(False)
+        cursor = self.editor.textCursor()
+        text = self.editor.toPlainText()
+        position = cursor.position()
+        start = position - len(marker)
+        if start >= 0 and text[start:position] == marker:
+            cursor.setPosition(start)
+            cursor.setPosition(position, cursor.MoveMode.KeepAnchor)
+            cursor.removeSelectedText()
+            self.editor.setTextCursor(cursor)
+
 
 STYLE = """
 QMainWindow, QWidget#appShell {
     background: #1f1f1f;
     color: #d7d7d7;
-    font-family: 'Segoe UI Variable', 'Segoe UI';
+    font-family: 'Roboto', 'Segoe UI Variable', 'Segoe UI';
 }
 QToolBar {
     background: #252525;
@@ -588,19 +657,21 @@ QComboBox {
     color: #d7d7d7;
     border: 1px solid #343434;
     border-radius: 7px;
-    padding: 4px 10px 4px 7px;
+    padding: 0 8px 0 4px;
+    margin-left: 4px;
     font-size: 12px;
     font-weight: 600;
-    min-width: 44px;
+    min-width: 46px;
     min-height: 18px;
     selection-background-color: #3a3a3a;
     selection-color: #ffffff;
+    text-align: center;
 }
 QComboBox:hover, QComboBox:focus {
     background: #2b2b2b;
     border-color: #4a4a4a;
 }
-QComboBox::drop-down { border: 0; width: 8px; }
+QComboBox::drop-down { border: 0; width: 10px; }
 QComboBox::down-arrow { image: none; border: none; }
 QComboBox QAbstractItemView {
     background: #252525;

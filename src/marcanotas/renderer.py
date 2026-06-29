@@ -22,7 +22,7 @@ PYGMENTS_CSS = HtmlFormatter(style="native").get_style_defs(".highlight") if Htm
 
 PAGE_CSS = f"""
 body {{ margin: 0; padding: 18px; background: #1b1b1b; color: #dcdcdc;
-       font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 15px; line-height: 1.68; }}
+       font-family: 'Roboto', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; font-size: 15px; line-height: 1.68; }}
 h1, h2, h3, h4, h5, h6 {{ color: #f0f0f0; line-height: 1.18; margin: 0.8em 0 0.36em; letter-spacing: -0.02em; }}
 h1 {{ font-size: 1.9em; }}
 h2 {{ font-size: 1.45em; }}
@@ -61,7 +61,8 @@ def render_markdown(markdown: str) -> str:
 def render_fence(self, tokens, idx, options, env) -> str:  # type: ignore[no-untyped-def]
     token = tokens[idx]
     code = token.content
-    language = (token.info or "").strip().split(maxsplit=1)[0]
+    info = (token.info or "").strip().split(maxsplit=1)
+    language = info[0] if info else ""
     if highlight is None or get_lexer_by_name is None or TextLexer is None or HtmlFormatter is None:
         return f"<pre><code>{escape(code)}</code></pre>"
     try:
