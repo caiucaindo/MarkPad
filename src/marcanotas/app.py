@@ -3,8 +3,20 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QAction, QFont, QKeySequence, QTextBlockFormat, QTextCharFormat
+from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QTextBlockFormat,
+    QTextCharFormat,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -30,6 +42,50 @@ from marcanotas.view_modes import ViewMode, next_mode
 MARKDOWN_SUFFIXES = {".md", ".markdown"}
 
 
+def line_icon(kind: str, color: str = "#d7e1ff") -> QIcon:
+    """Ícones vetoriais leves para manter o acabamento visual sem assets externos."""
+    pixmap = QPixmap(22, 22)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+
+    if kind == "open":
+        painter.drawPath(_folder_path())
+        painter.drawLine(QPointF(7, 12), QPointF(15, 12))
+    elif kind == "save":
+        painter.drawRoundedRect(QRectF(5, 4, 12, 14), 3, 3)
+        painter.drawLine(QPointF(8, 4), QPointF(14, 4))
+        painter.drawLine(QPointF(8, 14), QPointF(14, 14))
+        painter.drawLine(QPointF(8, 17), QPointF(14, 17))
+    elif kind == "split":
+        painter.drawRoundedRect(QRectF(4, 5, 14, 12), 3, 3)
+        painter.drawLine(QPointF(11, 6), QPointF(11, 16))
+    elif kind == "editor":
+        painter.drawRoundedRect(QRectF(5, 4, 12, 14), 3, 3)
+        painter.drawLine(QPointF(8, 9), QPointF(14, 9))
+        painter.drawLine(QPointF(8, 12), QPointF(13, 12))
+    elif kind == "focus":
+        painter.drawEllipse(QRectF(5, 5, 12, 12))
+        painter.drawEllipse(QRectF(9, 9, 4, 4))
+    painter.end()
+    return QIcon(pixmap)
+
+
+def _folder_path() -> QPainterPath:
+    path = QPainterPath()
+    path.moveTo(4, 8)
+    path.lineTo(9, 8)
+    path.lineTo(11, 10)
+    path.lineTo(18, 10)
+    path.lineTo(16, 17)
+    path.lineTo(4, 17)
+    path.closeSubpath()
+    return path
+
+
 def save_path_for_markdown(path: Path) -> Path:
     """Garante que textos abertos como .txt sejam salvos como Markdown."""
     if path.suffix.lower() not in MARKDOWN_SUFFIXES:
@@ -43,6 +99,13 @@ def needs_markdown_save_confirmation(path: Path | None) -> bool:
 
 class MarkdownEditor(QTextEdit):
     """Editor textual com continuação automática de listas/citações."""
+
+    def wheelEvent(self, event) -> None:  # type: ignore[override]
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoomIn(1 if event.angleDelta().y() > 0 else -1)
+            event.accept()
+            return
+        super().wheelEvent(event)
 
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
@@ -64,6 +127,24 @@ class MarkdownEditor(QTextEdit):
                 cursor.insertText(f"\n{indent}{marker}")
                 return
         super().keyPressEvent(event)
+
+
+class ZoomTextEdit(QTextEdit):
+    def wheelEvent(self, event) -> None:  # type: ignore[override]
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoomIn(1 if event.angleDelta().y() > 0 else -1)
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+
+class ZoomTextBrowser(QTextBrowser):
+    def wheelEvent(self, event) -> None:  # type: ignore[override]
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.zoomIn(1 if event.angleDelta().y() > 0 else -1)
+            event.accept()
+            return
+        super().wheelEvent(event)
 
 
 class HoverMenuButton(QToolButton):
@@ -95,11 +176,11 @@ class MainWindow(QMainWindow):
         self.editor.setFont(QFont("Cascadia Mono", 11))
         self.editor.textChanged.connect(self.refresh_preview)
 
-        self.preview = QTextBrowser()
+        self.preview = ZoomTextBrowser()
         self.preview.setObjectName("markdownPreview")
         self.preview.setOpenExternalLinks(True)
 
-        self.focus_editor = QTextEdit()
+        self.focus_editor = ZoomTextEdit()
         self.focus_editor.setObjectName("focusEditor")
         self.focus_editor.setAcceptRichText(True)
         self.focus_editor.setFont(QFont("Segoe UI", 12))
@@ -115,8 +196,6 @@ class MainWindow(QMainWindow):
         self.title_label.setObjectName("titleLabel")
         self.subtitle_label = QLabel("Markdown limpo, preview ao vivo e foco sem distrações")
         self.subtitle_label.setObjectName("subtitleLabel")
-        self.mode_label = QLabel()
-        self.mode_label.setObjectName("modeLabel")
         self.path_label = QLabel("Sem arquivo aberto")
         self.path_label.setObjectName("pathLabel")
 
@@ -142,7 +221,6 @@ class MainWindow(QMainWindow):
         meta_stack = QVBoxLayout()
         meta_stack.setContentsMargins(0, 0, 0, 0)
         meta_stack.setSpacing(6)
-        meta_stack.addWidget(self.mode_label, alignment=Qt.AlignmentFlag.AlignRight)
         meta_stack.addWidget(self.path_label, alignment=Qt.AlignmentFlag.AlignRight)
         header.addLayout(meta_stack)
         header_widget.setLayout(header)
@@ -162,40 +240,48 @@ class MainWindow(QMainWindow):
         toolbar.setObjectName("actionsToolbar")
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
         open_action = QAction("Abrir", self)
+        open_action.setIcon(line_icon("open"))
         open_action.setShortcut(QKeySequence.StandardKey.Open)
-        open_action.setToolTip("Abrir nota Markdown ou texto (Ctrl+O)")
+        open_action.setText("Abrir")
+        open_action.setToolTip(self.action_tip("Abrir", "Ctrl+O"))
         open_action.triggered.connect(self.open_file)
         toolbar.addAction(open_action)
 
         self.save_action = QAction("Salvar", self)
+        self.save_action.setIcon(line_icon("save"))
         self.save_action.setShortcut(QKeySequence.StandardKey.Save)
-        self.save_action.setToolTip("Salvar nota atual (Ctrl+S)")
+        self.save_action.setToolTip(self.action_tip("Salvar", "Ctrl+S"))
         self.save_action.triggered.connect(self.save_file)
 
         save_as_action = QAction("Salvar como", self)
         save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        save_as_action.setToolTip(self.action_tip("Salvar como", "Ctrl+Shift+S"))
         save_as_action.triggered.connect(self.save_file_as)
         self.addAction(save_as_action)
 
         save_menu = QMenu(self)
+        save_menu.setToolTipsVisible(True)
         save_menu.addAction(save_as_action)
 
         save_button = HoverMenuButton()
         save_button.setText("Salvar")
         save_button.setDefaultAction(self.save_action)
         save_button.setMenu(save_menu)
-        save_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        save_button.setToolTip("Salvar. Passe o mouse para Salvar como (Ctrl+Shift+S).")
+        save_button.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
+        save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        save_button.setToolTip(self.action_tip("Salvar", "Ctrl+S"))
         toolbar.addWidget(save_button)
         toolbar.addSeparator()
 
-        mode_action = QAction("Modo", self)
-        mode_action.setShortcut("Ctrl+Tab")
-        mode_action.setToolTip("Alternar modo (Ctrl+Tab)")
-        mode_action.triggered.connect(self.cycle_mode)
-        toolbar.addAction(mode_action)
+        self.mode_action = QAction("Modo", self)
+        self.mode_action.setIcon(line_icon("split"))
+        self.mode_action.setShortcut("Ctrl+Tab")
+        self.mode_action.setToolTip(self.action_tip("Alternar modo", "Ctrl+Tab"))
+        self.mode_action.triggered.connect(self.cycle_mode)
+        toolbar.addAction(self.mode_action)
 
         return toolbar
 
@@ -204,45 +290,58 @@ class MainWindow(QMainWindow):
         toolbar.setObjectName("markdownToolbar")
         toolbar.setMovable(False)
         toolbar.setFloatable(False)
+        toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
 
         self.heading_box = QComboBox()
         self.heading_box.setObjectName("headingBox")
-        self.heading_box.addItems(["Texto", "H1", "H2", "H3", "H4", "H5", "H6", "H7"])
-        self.heading_box.setToolTip("Aplicar nível de título")
+        self.heading_box.addItems(["Normal", "H1", "H2", "H3", "H4", "H5", "H6"])
+        self.heading_box.setToolTip(self.action_tip("Nível de título"))
         self.heading_box.activated.connect(self.apply_heading)
         toolbar.addWidget(self.heading_box)
         toolbar.addSeparator()
 
-        self.bold_action = QAction("Negrito", self)
+        self.bold_action = QAction("B", self)
         self.bold_action.setShortcut(QKeySequence.StandardKey.Bold)
         self.bold_action.setCheckable(True)
+        self.bold_action.setToolTip(self.action_tip("Negrito", "Ctrl+B"))
         self.bold_action.triggered.connect(lambda checked=False: self.toggle_inline("**", self.bold_action))
         toolbar.addAction(self.bold_action)
 
-        self.italic_action = QAction("Itálico", self)
+        self.italic_action = QAction("I", self)
         self.italic_action.setShortcut(QKeySequence.StandardKey.Italic)
         self.italic_action.setCheckable(True)
+        self.italic_action.setToolTip(self.action_tip("Itálico", "Ctrl+I"))
         self.italic_action.triggered.connect(lambda checked=False: self.toggle_inline("*", self.italic_action))
         toolbar.addAction(self.italic_action)
 
-        self.code_action = QAction("Código", self)
+        self.code_action = QAction("`", self)
         self.code_action.setCheckable(True)
+        self.code_action.setToolTip(self.action_tip("Código inline"))
         self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
         toolbar.addAction(self.code_action)
 
-        quote = QAction("Citação", self)
+        quote = QAction("❝", self)
+        quote.setToolTip(self.action_tip("Citação"))
         quote.triggered.connect(lambda checked=False: self.toggle_line_prefix("> "))
         toolbar.addAction(quote)
 
-        bullet = QAction("Lista", self)
+        bullet = QAction("•", self)
+        bullet.setToolTip(self.action_tip("Lista"))
         bullet.triggered.connect(lambda checked=False: self.toggle_line_prefix("- "))
         toolbar.addAction(bullet)
 
-        code_block = QAction("Bloco código", self)
+        code_block = QAction("</>", self)
+        code_block.setToolTip(self.action_tip("Bloco de código"))
         code_block.triggered.connect(self.toggle_code_block)
         toolbar.addAction(code_block)
 
         return toolbar
+
+    @staticmethod
+    def action_tip(label: str, shortcut: str | None = None) -> str:
+        if not shortcut:
+            return label
+        return f"<b>{label}</b><br><span style='color:#8b96ad'>{shortcut}</span>"
 
     def load_initial_text(self) -> None:
         if self.current_file and self.current_file.exists():
@@ -289,7 +388,10 @@ class MainWindow(QMainWindow):
         self.preview.setVisible(self.mode == ViewMode.SPLIT)
         self.focus_editor.setVisible(self.mode == ViewMode.FOCUS)
         labels = {ViewMode.SPLIT: "Dividido", ViewMode.EDITOR: "Editor", ViewMode.FOCUS: "Leitura editável"}
-        self.mode_label.setText(f"Modo: {labels[self.mode]}")
+        icons = {ViewMode.SPLIT: "split", ViewMode.EDITOR: "editor", ViewMode.FOCUS: "focus"}
+        self.mode_action.setIcon(line_icon(icons[self.mode]))
+        self.mode_action.setText(f"Modo: {labels[self.mode]}")
+        self.mode_action.setToolTip(self.action_tip(f"Modo atual: {labels[self.mode]}", "Ctrl+Tab"))
         self.update_header_metadata()
 
     def open_file(self) -> None:
@@ -412,7 +514,7 @@ class MainWindow(QMainWindow):
         cursor = self.editor.textCursor()
         cursor.movePosition(cursor.MoveOperation.StartOfBlock)
         cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
-        text = re.sub(r"^#{1,7}\s+", "", cursor.selectedText())
+        text = re.sub(r"^#{1,6}\s+", "", cursor.selectedText())
         cursor.insertText(text if index == 0 else f"{'#' * index} {text}")
         self.editor.setFocus()
 
@@ -422,7 +524,7 @@ class MainWindow(QMainWindow):
         block.setHeadingLevel(min(index, 6))
         cursor.mergeBlockFormat(block)
         char_format = QTextCharFormat()
-        sizes = {0: 12, 1: 24, 2: 21, 3: 18, 4: 16, 5: 14, 6: 13, 7: 12}
+        sizes = {0: 12, 1: 24, 2: 21, 3: 18, 4: 16, 5: 14, 6: 13}
         char_format.setFontPointSize(sizes[index])
         char_format.setFontWeight(QFont.Weight.Bold if index else QFont.Weight.Normal)
         cursor.select(cursor.SelectionType.BlockUnderCursor)
@@ -466,136 +568,217 @@ class MainWindow(QMainWindow):
 
 STYLE = """
 QMainWindow, QWidget#appShell {
-    background: #eef3f8;
-    color: #172033;
-    font-family: 'Segoe UI';
+    background: #070a12;
+    color: #dce7f8;
+    font-family: 'Segoe UI Variable', 'Segoe UI';
 }
 QWidget#appHeader {
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0f172a, stop:.55 #164e63, stop:1 #0d9488);
-    border: 1px solid rgba(255,255,255,.18);
-    border-radius: 22px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #111827, stop:.46 #111e35, stop:1 #142f3c);
+    border: 1px solid rgba(149,163,184,.24);
+    border-radius: 24px;
 }
 QLabel#titleLabel {
-    color: #ffffff;
-    font-size: 25px;
+    color: #f8fbff;
+    font-size: 26px;
     font-weight: 800;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.05em;
 }
 QLabel#subtitleLabel {
-    color: rgba(255,255,255,.78);
+    color: rgba(220,231,248,.72);
     font-size: 13px;
-}
-QLabel#modeLabel {
-    color: #ecfeff;
-    background: rgba(255,255,255,.14);
-    border: 1px solid rgba(255,255,255,.22);
-    border-radius: 13px;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 700;
+    font-weight: 500;
 }
 QLabel#pathLabel {
-    color: rgba(255,255,255,.72);
+    color: #aebad0;
+    background: rgba(6,10,20,.48);
+    border: 1px solid rgba(148,163,184,.18);
+    border-radius: 12px;
+    padding: 6px 10px;
     font-size: 12px;
-}
-QToolBar {
-    background: rgba(255,255,255,.78);
-    border: 1px solid #dbe4ef;
-    border-radius: 16px;
-    spacing: 7px;
-    padding: 8px;
-}
-QToolBar::separator {
-    background: #d7e1ec;
-    width: 1px;
-    margin: 5px 7px;
-}
-QToolButton {
-    background: #ffffff;
-    color: #1e293b;
-    border: 1px solid #d6e0eb;
-    border-radius: 11px;
-    padding: 7px 11px;
     font-weight: 600;
 }
+QToolBar {
+    background: rgba(13,18,30,.92);
+    border: 1px solid rgba(148,163,184,.18);
+    border-radius: 18px;
+    spacing: 8px;
+    padding: 7px;
+}
+QToolBar::separator {
+    background: rgba(148,163,184,.22);
+    width: 1px;
+    margin: 6px 8px;
+}
+QToolButton {
+    background: rgba(24,31,46,.84);
+    color: #d9e4f5;
+    border: 1px solid rgba(148,163,184,.18);
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-weight: 700;
+    min-height: 22px;
+}
 QToolButton:hover {
-    background: #f0fdfa;
-    border-color: #5eead4;
-    color: #0f766e;
+    background: rgba(41,54,77,.96);
+    border-color: rgba(94,234,212,.54);
+    color: #f8fbff;
 }
 QToolButton:pressed {
-    background: #ccfbf1;
+    background: #0f766e;
+    border-color: #2dd4bf;
+    color: #ffffff;
 }
 QToolButton:checked {
-    background: #0f766e;
-    border-color: #0f766e;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0f766e, stop:1 #2563eb);
+    border-color: rgba(45,212,191,.72);
     color: #ffffff;
+}
+QToolButton:disabled {
+    background: rgba(20,25,35,.46);
+    color: rgba(174,186,208,.42);
+    border-color: rgba(148,163,184,.10);
+}
+QToolButton:focus {
+    border-color: #38bdf8;
 }
 QToolButton::menu-indicator {
     image: none;
     width: 0;
 }
+QToolButton::menu-button {
+    width: 0;
+    border: none;
+}
 QComboBox {
-    background: #ffffff;
-    color: #172033;
-    border: 1px solid #d6e0eb;
-    border-radius: 11px;
-    padding: 7px 30px 7px 11px;
+    background: rgba(24,31,46,.92);
+    color: #edf4ff;
+    border: 1px solid rgba(148,163,184,.18);
+    border-radius: 12px;
+    padding: 8px 30px 8px 12px;
     font-weight: 700;
-    min-width: 92px;
+    min-width: 96px;
+    min-height: 22px;
+    selection-background-color: #0f766e;
+    selection-color: #ffffff;
 }
 QComboBox:hover {
+    background: rgba(41,54,77,.96);
+    border-color: rgba(56,189,248,.58);
+}
+QComboBox:focus {
     border-color: #38bdf8;
 }
 QComboBox::drop-down {
     border: 0;
-    width: 24px;
+    width: 26px;
+}
+QComboBox::down-arrow {
+    image: none;
+    border: none;
 }
 QComboBox QAbstractItemView {
-    background: #ffffff;
-    border: 1px solid #d6e0eb;
-    border-radius: 10px;
-    selection-background-color: #ccfbf1;
-    selection-color: #0f766e;
-    padding: 5px;
-}
-QTextEdit, QTextBrowser {
-    background: #f8fafc;
-    color: #172033;
-    border: 1px solid #d7e1ec;
-    border-radius: 20px;
-    padding: 16px;
-}
-QTextEdit:focus {
-    border: 1px solid #14b8a6;
-    background: #ffffff;
-}
-QTextEdit {
-    selection-background-color: #99f6e4;
-    selection-color: #0f172a;
-}
-QTextBrowser#markdownPreview {
-    background: #ffffff;
-}
-QSplitter::handle {
-    background: #cbd7e5;
-    width: 6px;
-    margin: 20px 4px;
-    border-radius: 3px;
-}
-QMenu {
-    background: #ffffff;
-    border: 1px solid #d6e0eb;
+    background: #111827;
+    color: #dce7f8;
+    border: 1px solid rgba(148,163,184,.22);
     border-radius: 12px;
+    outline: 0;
+    selection-background-color: #164e63;
+    selection-color: #ffffff;
     padding: 6px;
 }
+QTextEdit, QTextBrowser {
+    background: #0b1020;
+    color: #dce7f8;
+    border: 1px solid rgba(148,163,184,.16);
+    border-radius: 22px;
+    padding: 18px;
+}
+QTextEdit:focus {
+    border: 1px solid rgba(45,212,191,.70);
+    background: #0d1425;
+}
+QTextEdit {
+    selection-background-color: #155e75;
+    selection-color: #f8fbff;
+}
+QTextBrowser#markdownPreview {
+    background: #0a0f1f;
+    color: #dce7f8;
+}
+QSplitter::handle {
+    background: rgba(148,163,184,.24);
+    width: 5px;
+    margin: 24px 5px;
+    border-radius: 3px;
+}
+QSplitter::handle:hover {
+    background: rgba(45,212,191,.62);
+}
+QMenu {
+    background: #101827;
+    color: #dce7f8;
+    border: 1px solid rgba(148,163,184,.22);
+    border-radius: 14px;
+    padding: 7px;
+}
 QMenu::item {
-    padding: 7px 18px;
-    border-radius: 8px;
+    padding: 8px 20px;
+    border-radius: 9px;
 }
 QMenu::item:selected {
-    background: #ccfbf1;
-    color: #0f766e;
+    background: #164e63;
+    color: #ffffff;
+}
+QMenu::separator {
+    height: 1px;
+    background: rgba(148,163,184,.18);
+    margin: 6px 4px;
+}
+QToolTip {
+    background: #0f172a;
+    color: #edf4ff;
+    border: 1px solid rgba(148,163,184,.28);
+    border-radius: 10px;
+    padding: 7px 9px;
+}
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+    margin: 8px 3px 8px 0;
+}
+QScrollBar::handle:vertical {
+    background: rgba(148,163,184,.34);
+    border-radius: 5px;
+    min-height: 36px;
+}
+QScrollBar::handle:vertical:hover {
+    background: rgba(94,234,212,.58);
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical,
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    height: 0;
+    background: transparent;
+    border: none;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 10px;
+    margin: 0 8px 3px 8px;
+}
+QScrollBar::handle:horizontal {
+    background: rgba(148,163,184,.34);
+    border-radius: 5px;
+    min-width: 36px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: rgba(94,234,212,.58);
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal,
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    width: 0;
+    background: transparent;
+    border: none;
 }
 """
 
