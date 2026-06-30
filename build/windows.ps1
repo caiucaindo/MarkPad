@@ -9,7 +9,7 @@ if (Test-Path -LiteralPath $VenvPython) {
     $Python = "python"
 }
 
-Write-Host "MarcaNotas build Windows"
+Write-Host "MarkPad build Windows"
 & $Python (Join-Path $PSScriptRoot "build_app.py") windows @args
 
 if ($LASTEXITCODE -ne 0) {

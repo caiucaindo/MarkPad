@@ -41,8 +41,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from marcanotas.renderer import render_markdown
-from marcanotas.view_modes import ViewMode, next_mode
+from markpad.renderer import render_markdown
+from markpad.view_modes import ViewMode, next_mode
 
 
 MARKDOWN_SUFFIXES = {".md", ".markdown"}
@@ -76,7 +76,7 @@ def set_windows_app_id() -> None:
     try:
         import ctypes
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MarcaNotas.Desktop")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MarkPad.Desktop")
     except Exception:
         return
 
@@ -465,7 +465,7 @@ class MainWindow(QMainWindow):
         self.save_as_popup = SaveAsFormatPopup(self, self.save_file_as_format)
 
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
-        self.setWindowTitle("MarcaNotas")
+        self.setWindowTitle("MarkPad")
         icon_path = app_icon_path()
         if icon_path.exists():
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -858,9 +858,9 @@ class MainWindow(QMainWindow):
 
     def update_window_title(self) -> None:
         if self.current_file:
-            self.setWindowTitle(f"MarcaNotas - {self.current_file.name}")
+            self.setWindowTitle(f"MarkPad - {self.current_file.name}")
         else:
-            self.setWindowTitle("MarcaNotas")
+            self.setWindowTitle("MarkPad")
         self.update_header_metadata()
 
     def update_header_metadata(self) -> None:

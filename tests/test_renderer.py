@@ -1,4 +1,4 @@
-from marcanotas.renderer import render_markdown
+from markpad.renderer import render_markdown
 
 
 def test_render_markdown_wraps_html_document() -> None:

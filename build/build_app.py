@@ -8,12 +8,12 @@ import sys
 from pathlib import Path
 
 
-APP_NAME = "MarcaNotas"
+APP_NAME = "MarkPad"
 SUPPORTED_TARGETS = {"windows", "linux"}
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build MarcaNotas desktop binaries.")
+    parser = argparse.ArgumentParser(description="Build MarkPad desktop binaries.")
     parser.add_argument("target", choices=sorted(SUPPORTED_TARGETS))
     parser.add_argument("--onefile", action="store_true", help="Build a single executable instead of faster onedir output.")
     args = parser.parse_args()
@@ -47,7 +47,7 @@ def main() -> int:
     dist_root = root / "dist" / target
     work_root = root / ".build" / "pyinstaller" / target
     spec_root = root / ".build" / "spec" / target
-    entrypoint = root / "src" / "marcanotas" / "__main__.py"
+    entrypoint = root / "src" / "markpad" / "__main__.py"
 
     print("[2/6] Limpando artefatos anteriores...", flush=True)
     shutil.rmtree(dist_root, ignore_errors=True)

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from marcanotas.app import MainWindow, needs_markdown_save_confirmation, save_path_for_markdown
+from markpad.app import MainWindow, needs_markdown_save_confirmation, save_path_for_markdown
 
 
 def test_txt_files_are_saved_as_markdown() -> None:

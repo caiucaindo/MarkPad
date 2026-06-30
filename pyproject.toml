@@ -1,7 +1,7 @@
 [project]
-name = "marcanotas"
+name = "markpad"
 version = "0.1.0"
-description = "Editor/visualizador Markdown desktop minimalista inspirado nos Notas Adesivas do Windows."
+description = "Editor/visualizador Markdown desktop minimalista."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,7 +15,7 @@ build = ["pyinstaller>=6.11"]
 dev = ["pytest>=8.2", "pyinstaller>=6.11"]
 
 [project.scripts]
-marcanotas = "marcanotas.__main__:main"
+markpad = "markpad.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

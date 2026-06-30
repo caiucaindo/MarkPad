@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-from marcanotas.app import run
+from markpad.app import run
 
 
 def main() -> int:

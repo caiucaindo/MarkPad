@@ -1,4 +1,4 @@
-from marcanotas.view_modes import ViewMode, next_mode
+from markpad.view_modes import ViewMode, next_mode
 
 
 def test_next_mode_cycles_three_main_screens() -> None:

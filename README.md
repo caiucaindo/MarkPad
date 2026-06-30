@@ -1,6 +1,6 @@
-# MarcaNotas Desktop
+# MarkPad Desktop
 
-Reconstrução desktop minimalista para abrir e editar arquivos Markdown como alternativa ao Bloco de Notas.
+Editor desktop minimalista para abrir e editar arquivos Markdown como alternativa ao Bloco de Notas.
 
 ## Objetivo inicial
 
@@ -23,15 +23,15 @@ python -m pip install -e ".[dev]"
 ## Executar
 
 ```powershell
-marcanotas
+markpad
 # ou
-python -m marcanotas
+python -m markpad
 ```
 
 Abrir um arquivo direto:
 
 ```powershell
-marcanotas caminho\nota.md
+markpad caminho\nota.md
 ```
 
 ## Verificar

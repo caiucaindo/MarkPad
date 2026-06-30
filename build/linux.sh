@@ -8,6 +8,6 @@ if [[ ! -x "$PYTHON_BIN" ]]; then
   PYTHON_BIN="${PYTHON:-python3}"
 fi
 
-echo "MarcaNotas build Linux"
+echo "MarkPad build Linux"
 "$PYTHON_BIN" "$ROOT/build/build_app.py" linux "$@"
 echo "Build Linux finalizada em dist/linux"
