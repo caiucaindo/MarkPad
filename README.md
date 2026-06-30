@@ -40,3 +40,26 @@ marcanotas caminho\nota.md
 python -m compileall src tests
 pytest
 ```
+
+## Build
+
+Instale as dependências de build:
+
+```powershell
+python -m pip install -e ".[build]"
+```
+
+Windows:
+
+```powershell
+.\build\windows.ps1
+```
+
+Linux:
+
+```bash
+bash build/linux.sh
+```
+
+As saídas ficam em `dist/windows/` e `dist/linux/`.
+PyInstaller não faz cross-build confiável; gere cada build no próprio sistema alvo.

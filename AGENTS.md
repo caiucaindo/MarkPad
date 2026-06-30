@@ -19,6 +19,8 @@
 - Verificação rápida: `.venv\Scripts\python.exe -m compileall src tests`.
 - Testes: `.venv\Scripts\python.exe -m pytest`.
 - Teste único: `.venv\Scripts\python.exe -m pytest tests/test_app_paths.py::test_txt_files_are_saved_as_markdown`.
+- Build Windows: `.\build\windows.ps1` gera `dist/windows/MarcaNotas.exe` e `_internal/`.
+- Build Linux: `bash build/linux.sh` gera `dist/linux/MarcaNotas` e `_internal/`; rode no Linux, PyInstaller não faz cross-build confiável.
 
 ## Arquitetura
 - `src/marcanotas/app.py`: janela Qt, toolbars, modos, abrir/salvar arquivos, edição Markdown.

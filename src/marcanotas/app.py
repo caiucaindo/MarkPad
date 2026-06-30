@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, QTimer, Qt
@@ -8,6 +9,8 @@ from PySide6.QtGui import (
     QAction,
     QColor,
     QFont,
+    QFontDatabase,
+    QFontMetricsF,
     QIcon,
     QKeySequence,
     QPageSize,
@@ -43,6 +46,39 @@ from marcanotas.view_modes import ViewMode, next_mode
 
 
 MARKDOWN_SUFFIXES = {".md", ".markdown"}
+_APP_FONTS_LOADED = False
+
+
+def app_asset_path(*parts: str) -> Path:
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    if bundle_root:
+        return Path(bundle_root) / "assets" / Path(*parts)
+    return Path(__file__).resolve().parents[2] / "assets" / Path(*parts)
+
+
+def app_icon_path() -> Path:
+    return app_asset_path("icon.ico")
+
+
+def load_app_fonts() -> None:
+    global _APP_FONTS_LOADED
+    if _APP_FONTS_LOADED:
+        return
+    fonts_dir = app_asset_path("fonts")
+    for font_path in sorted(fonts_dir.glob("*.ttf")):
+        QFontDatabase.addApplicationFont(str(font_path))
+    _APP_FONTS_LOADED = True
+
+
+def set_windows_app_id() -> None:
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MarcaNotas.Desktop")
+    except Exception:
+        return
 
 
 def line_icon(kind: str, color: str = "#d0d0d0") -> QIcon:
@@ -91,25 +127,62 @@ def line_icon(kind: str, color: str = "#d0d0d0") -> QIcon:
     elif kind == "codeblock":
         painter.setPen(QColor(color))
         painter.setFont(QFont("Roboto", 11, QFont.Weight.Bold))
-        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "</>")
+        draw_centered_icon_text(painter, "</>")
     elif kind == "bold":
         painter.setPen(QColor(color))
         painter.setFont(QFont("Roboto", 13, QFont.Weight.Black))
-        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "B")
+        draw_centered_icon_text(painter, "B")
     elif kind == "italic":
         painter.setPen(QColor(color))
         font = QFont("Roboto", 14, QFont.Weight.Bold)
         font.setItalic(True)
         painter.setFont(font)
-        painter.drawText(QRectF(0, 4, 32, 24), Qt.AlignmentFlag.AlignCenter, "i")
+        draw_centered_icon_text(painter, "i")
     elif kind == "inline":
         painter.setPen(QColor(color))
-        painter.setFont(QFont("Roboto", 13, QFont.Weight.Bold))
-        painter.drawText(QRectF(0, 5, 32, 22), Qt.AlignmentFlag.AlignCenter, "‹›")
+        painter.setFont(QFont("Roboto", 16, QFont.Weight.Black))
+        draw_centered_icon_text(painter, "‹›")
     elif kind == "quote":
         painter.setPen(QColor(color))
         painter.setFont(QFont("Roboto", 15, QFont.Weight.Bold))
-        painter.drawText(QRectF(0, 3, 32, 25), Qt.AlignmentFlag.AlignCenter, ">")
+        draw_centered_icon_text(painter, ">")
+    painter.end()
+    return QIcon(pixmap)
+
+
+def draw_centered_icon_text(painter: QPainter, text: str, *, y_offset: float = 0) -> None:
+    bounds = QFontMetricsF(painter.font()).tightBoundingRect(text)
+    point = QPointF(16 - bounds.left() - bounds.width() / 2, 16 + y_offset - bounds.top() - bounds.height() / 2)
+    painter.drawText(point, text)
+
+
+def heading_icon(label: str, color: str = "#ffffff") -> QIcon:
+    pixmap = QPixmap(32, 32)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    font = QFont("Roboto", 11)
+    font.setWeight(QFont.Weight.Black)
+    painter.setFont(font)
+    painter.setPen(QColor(color))
+    draw_centered_icon_text(painter, label, y_offset=1.5)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def window_control_icon(kind: str, color: str = "#d7d7d7") -> QIcon:
+    pixmap = QPixmap(32, 32)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QPen(QColor(color), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if kind == "minimize":
+        painter.drawLine(QPointF(10, 17), QPointF(22, 17))
+    elif kind == "maximize":
+        painter.drawRoundedRect(QRectF(10, 10, 12, 12), 1.5, 1.5)
+    elif kind == "close":
+        painter.drawLine(QPointF(10.5, 10.5), QPointF(21.5, 21.5))
+        painter.drawLine(QPointF(21.5, 10.5), QPointF(10.5, 21.5))
     painter.end()
     return QIcon(pixmap)
 
@@ -188,14 +261,19 @@ class ZoomTextBrowser(QTextBrowser):
 
 
 class SaveAsButton(QToolButton):
-    def __init__(self, parent: QWidget, default_callback, popup_callback) -> None:  # type: ignore[no-untyped-def]
+    def __init__(self, parent: QWidget, default_callback, popup_callback, hide_callback) -> None:  # type: ignore[no-untyped-def]
         super().__init__(parent)
         self.default_callback = default_callback
         self.popup_callback = popup_callback
+        self.hide_callback = hide_callback
 
     def enterEvent(self, event) -> None:  # type: ignore[override]
         super().enterEvent(event)
         QTimer.singleShot(420, self.show_popup_if_hovered)
+
+    def leaveEvent(self, event) -> None:  # type: ignore[override]
+        super().leaveEvent(event)
+        QTimer.singleShot(140, self.hide_callback)
 
     def mousePressEvent(self, event) -> None:  # type: ignore[override]
         if event.button() == Qt.MouseButton.RightButton:
@@ -216,7 +294,7 @@ class SaveAsButton(QToolButton):
 
 class SaveAsFormatPopup(QFrame):
     def __init__(self, parent: QWidget, callback) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        super().__init__(parent, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         self.callback = callback
         self.anchor_button: SaveAsButton | None = None
         self.buttons: list[QPushButton] = []
@@ -226,6 +304,7 @@ class SaveAsFormatPopup(QFrame):
         self.setObjectName("saveAsPopup")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFixedWidth(202)
 
         layout = QHBoxLayout(self)
@@ -252,6 +331,15 @@ class SaveAsFormatPopup(QFrame):
             fmt = sender.property("format") or fmt
         self.hide()
         self.callback(str(fmt))
+
+    def leaveEvent(self, event) -> None:  # type: ignore[override]
+        super().leaveEvent(event)
+        QTimer.singleShot(140, self.hide_if_unhovered)
+
+    def hide_if_unhovered(self) -> None:
+        if self.underMouse() or (self.anchor_button is not None and self.anchor_button.underMouse()):
+            return
+        self.hide()
 
     def show_below(self, button: QToolButton) -> None:
         if isinstance(self.anchor_button, SaveAsButton):
@@ -288,16 +376,99 @@ class SaveAsFormatPopup(QFrame):
         super().hideEvent(event)
 
 
+class TitleBar(QWidget):
+    def __init__(self, window: QMainWindow, actions_toolbar: QToolBar) -> None:
+        super().__init__(window)
+        self.window = window
+        self.drag_start: QPoint | None = None
+        self.setObjectName("titleBar")
+        self.setFixedHeight(50)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setSpacing(8)
+        layout.addWidget(actions_toolbar, 1)
+        layout.addStretch()
+        layout.addWidget(self.window_button("minimize", self.window.showMinimized, "Minimizar"))
+        layout.addWidget(self.window_button("maximize", self.toggle_maximized, "Maximizar"))
+        layout.addWidget(self.window_button("close", self.window.close, "Fechar", close=True))
+
+    def window_button(self, kind: str, callback, tooltip: str, *, close: bool = False) -> QPushButton:  # type: ignore[no-untyped-def]
+        button = QPushButton()
+        button.setObjectName("closeButton" if close else "windowButton")
+        button.setIcon(window_control_icon(kind))
+        button.setIconSize(QSize(20, 20))
+        button.setFixedSize(42, 32)
+        button.setToolTip(tooltip)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.clicked.connect(callback)
+        return button
+
+    def toggle_maximized(self) -> None:
+        if self.window.isMaximized():
+            self.window.showNormal()
+        else:
+            self.window.showMaximized()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.toggle_maximized()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def mousePressEvent(self, event) -> None:  # type: ignore[override]
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.drag_start = event.globalPosition().toPoint() - self.window.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:  # type: ignore[override]
+        if self.drag_start is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            global_pos = event.globalPosition().toPoint()
+            screen = QApplication.screenAt(global_pos) or QApplication.primaryScreen()
+            if self.window.isMaximized():
+                if screen and global_pos.y() <= screen.availableGeometry().top() + 2:
+                    event.accept()
+                    return
+                normal_geometry = self.window.normalGeometry()
+                restored_size = normal_geometry.size() if normal_geometry.isValid() else QSize(980, 680)
+                if screen and restored_size.width() >= screen.availableGeometry().width():
+                    restored_size = QSize(980, min(680, screen.availableGeometry().height()))
+                self.window.showNormal()
+                self.window.resize(restored_size)
+                self.drag_start = QPoint(restored_size.width() // 2, 20)
+            elif screen and global_pos.y() <= screen.availableGeometry().top() + 2:
+                self.window.showMaximized()
+                self.drag_start = None
+                event.accept()
+                return
+            self.window.move(global_pos - self.drag_start)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # type: ignore[override]
+        self.drag_start = None
+        super().mouseReleaseEvent(event)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, file_path: str | None = None) -> None:
         super().__init__()
+        load_app_fonts()
         self.current_file: Path | None = Path(file_path) if file_path else None
         self.mode = ViewMode.SPLIT
         self._syncing = False
         self.pending_marks: list[str] = []
         self.save_as_popup = SaveAsFormatPopup(self, self.save_file_as_format)
 
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
         self.setWindowTitle("MarcaNotas")
+        icon_path = app_icon_path()
+        if icon_path.exists():
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.resize(980, 680)
         self.setStyleSheet(STYLE)
 
@@ -326,13 +497,19 @@ class MainWindow(QMainWindow):
         shell = QWidget()
         shell.setObjectName("appShell")
         layout = QVBoxLayout(shell)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(5)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        layout.addWidget(self.create_actions_toolbar())
-        layout.addWidget(self.create_markdown_toolbar())
-        layout.addWidget(self.splitter, 1)
-        layout.addWidget(self.focus_editor, 1)
+        layout.addWidget(TitleBar(self, self.create_actions_toolbar()))
+        body = QWidget()
+        body.setObjectName("appBody")
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(6, 0, 6, 6)
+        body_layout.setSpacing(4)
+        body_layout.addWidget(self.create_markdown_toolbar())
+        body_layout.addWidget(self.splitter, 1)
+        body_layout.addWidget(self.focus_editor, 1)
+        layout.addWidget(body, 1)
         self.setCentralWidget(shell)
 
         self.load_initial_text()
@@ -375,7 +552,7 @@ class MainWindow(QMainWindow):
         save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         toolbar.addWidget(save_button)
 
-        save_as_button = SaveAsButton(self, self.save_file_as, self.show_save_as_popup)
+        save_as_button = SaveAsButton(self, self.save_file_as, self.show_save_as_popup, self.hide_save_as_popup_if_unhovered)
         save_as_button.setText("Salvar como")
         save_as_button.setIcon(line_icon("save_as"))
         save_as_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -383,14 +560,6 @@ class MainWindow(QMainWindow):
         save_as_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         save_as_button.clicked.connect(self.save_file_as)
         toolbar.addWidget(save_as_button)
-        toolbar.addSeparator()
-
-        self.mode_action = QAction("Modo", self)
-        self.mode_action.setIcon(line_icon("split"))
-        self.mode_action.setShortcut("Ctrl+Tab")
-        self.mode_action.setToolTip(self.action_tip("Alternar modo", "Ctrl+Tab"))
-        self.mode_action.triggered.connect(self.cycle_mode)
-        toolbar.addAction(self.mode_action)
 
         return toolbar
 
@@ -404,20 +573,23 @@ class MainWindow(QMainWindow):
 
         self.heading_box = QToolButton()
         self.heading_box.setObjectName("headingButton")
-        self.heading_box.setText("Padrão")
-        self.heading_box.setFixedSize(64, 26)
+        self.heading_box.setText("H0")
+        self.heading_box.setIcon(heading_icon("H0"))
+        self.heading_box.setIconSize(QSize(32, 32))
+        self.heading_box.setFixedSize(30, 26)
         self.heading_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.heading_box.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.heading_box.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        self.heading_box.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.heading_box.setToolTip(self.action_tip("Nível de título"))
         heading_menu = QMenu(self)
-        for index, label in enumerate(["Padrão", "H1", "H2", "H3", "H4", "H5", "H6"]):
+        heading_menu.setObjectName("headingMenu")
+        heading_menu.setFixedWidth(44)
+        for index, label in enumerate(["H0", "H1", "H2", "H3", "H4", "H5", "H6"]):
             action = QAction(label, self)
             action.triggered.connect(lambda checked=False, index=index, label=label: self.select_heading(index, label))
             heading_menu.addAction(action)
         self.heading_box.setMenu(heading_menu)
         toolbar.addWidget(self.heading_box)
-        toolbar.addSeparator()
 
         self.bold_action = QAction("", self)
         self.bold_action.setIcon(line_icon("bold", "#eeeeee"))
@@ -438,7 +610,7 @@ class MainWindow(QMainWindow):
         self.fit_markdown_button(toolbar, self.italic_action)
 
         self.code_action = QAction("", self)
-        self.code_action.setIcon(line_icon("inline", "#eeeeee"))
+        self.code_action.setIcon(line_icon("inline", "#ffffff"))
         self.code_action.setCheckable(True)
         self.code_action.setToolTip(self.action_tip("Inline"))
         self.code_action.triggered.connect(lambda checked=False: self.toggle_inline("`", self.code_action))
@@ -466,6 +638,14 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.code_block_action)
         self.fit_markdown_button(toolbar, self.code_block_action)
 
+        toolbar.addSeparator()
+        self.mode_action = QAction("Modo", self)
+        self.mode_action.setIcon(line_icon("split"))
+        self.mode_action.setShortcut("Ctrl+Tab")
+        self.mode_action.setToolTip(self.action_tip("Alternar modo", "Ctrl+Tab"))
+        self.mode_action.triggered.connect(self.cycle_mode)
+        toolbar.addAction(self.mode_action)
+
         return toolbar
 
     @staticmethod
@@ -481,6 +661,7 @@ class MainWindow(QMainWindow):
 
     def select_heading(self, index: int, label: str) -> None:
         self.heading_box.setText(label)
+        self.heading_box.setIcon(heading_icon(label))
         self.apply_heading(index)
 
     @staticmethod
@@ -575,6 +756,9 @@ class MainWindow(QMainWindow):
     def show_save_as_popup(self, button: QToolButton) -> None:
         self.save_as_popup.set_formats(self.save_as_formats())
         self.save_as_popup.show_below(button)
+
+    def hide_save_as_popup_if_unhovered(self) -> None:
+        self.save_as_popup.hide_if_unhovered()
 
     def save_as_formats(self) -> list[tuple[str, str]]:
         return [("md", "MD"), ("pdf", "PDF"), ("html", "HTML"), ("txt", "TXT")]
@@ -822,12 +1006,24 @@ QMainWindow, QWidget#appShell {
     color: #d7d7d7;
     font-family: 'Roboto', 'Segoe UI Variable', 'Segoe UI';
 }
+QWidget#titleBar {
+    background: #1f1f1f;
+    border-bottom: 1px solid #2a2a2a;
+}
 QToolBar {
     background: #252525;
     border: 1px solid #343434;
     border-radius: 9px;
     spacing: 3px;
     padding: 3px;
+}
+QToolBar#actionsToolbar {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}
+QToolBar#markdownToolbar {
+    padding-left: 8px;
 }
 QToolBar::separator {
     background: #3a3a3a;
@@ -871,20 +1067,25 @@ QToolButton:focus {
 }
 QToolButton::menu-indicator { image: none; width: 0; }
 QToolButton::menu-button { width: 0; border: none; }
-QToolButton#headingButton {
-    background: #202020;
+QPushButton#windowButton, QPushButton#closeButton {
+    background: transparent;
     color: #d7d7d7;
-    border: 1px solid #343434;
-    border-radius: 7px;
-    padding: 0;
-    margin-left: 4px;
-    font-size: 12px;
-    font-weight: 600;
-    text-align: center;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 18px;
 }
-QToolButton#headingButton:hover {
-    background: #2b2b2b;
-    border-color: #4a4a4a;
+QPushButton#windowButton:hover {
+    background: #303030;
+    border-color: #3f3f3f;
+}
+QPushButton#closeButton:hover {
+    background: #5f1f2a;
+    border-color: #7f2a38;
+    color: #ffffff;
+}
+QToolButton#headingButton {
+    padding: 0;
+    text-align: center;
 }
 QToolButton#markdownIconButton {
     padding: 0;
@@ -931,6 +1132,13 @@ QMenu::item {
 QMenu::item:selected {
     background: #343434;
     color: #ffffff;
+}
+QMenu#headingMenu {
+    padding: 3px;
+}
+QMenu#headingMenu::item {
+    padding: 5px 8px;
+    text-align: center;
 }
 QMenu::separator {
     height: 1px;
@@ -1002,7 +1210,13 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
 
 
 def run(argv: list[str]) -> int:
+    set_windows_app_id()
     app = QApplication(argv)
+    load_app_fonts()
+    app.setFont(QFont("Roboto", 10))
+    icon_path = app_icon_path()
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
     file_path = argv[1] if len(argv) > 1 else None
     window = MainWindow(file_path)
     window.show()

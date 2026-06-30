@@ -11,7 +11,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.2"]
+build = ["pyinstaller>=6.11"]
+dev = ["pytest>=8.2", "pyinstaller>=6.11"]
 
 [project.scripts]
 marcanotas = "marcanotas.__main__:main"
